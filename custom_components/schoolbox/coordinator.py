@@ -7,7 +7,8 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -20,6 +21,7 @@ from .const import (
     DOMAIN,
     EVENTS_DAYS_AHEAD,
     EVENTS_DAYS_BEHIND,
+    EVENTS_MAX_DAYS_BEHIND,
     TIMETABLE_DAYS_AHEAD,
     TOKEN_EXPIRY_WARNING_DAYS,
 )
@@ -33,20 +35,34 @@ from .exceptions import (
     SchoolboxUnexpectedResponseError,
 )
 from .models import Lesson, SchoolboxData, SchoolEvent, StudentData, Task, is_due_work
-from .task_changes import TaskChangeStore, apply_changes
+from .task_changes import TaskChangeStore, apply_changes, earliest_active_change
 
 _LOGGER = logging.getLogger(__name__)
 
 ISSUE_TOKEN_EXPIRING = "token_expiring"
 ISSUE_STUDENT_NOT_ACCESSIBLE = "student_not_accessible"
+# Issues a successful update clears (student issues are cleared per student)
 _ISSUES = (
     "connection_error",
     "authentication_error",
     "rate_limit_error",
     "data_error",
     "unexpected_error",
-    ISSUE_STUDENT_NOT_ACCESSIBLE,
 )
+
+
+def issue_id(key: str, entry_id: str | None, student_id: str | None = None) -> str:
+    """An issue's ID: one per config entry (and student), so entries don't clear each other's issues."""
+    return "_".join(part for part in (key, entry_id, student_id) if part)
+
+
+@callback
+def async_delete_entry_issues(hass: HomeAssistant, entry_id: str) -> None:
+    """Delete every repair issue raised for a config entry."""
+    registry = ir.async_get(hass)
+    for domain, found_id in list(registry.issues):
+        if domain == DOMAIN and (found_id.endswith(f"_{entry_id}") or f"_{entry_id}_" in found_id):
+            ir.async_delete_issue(hass, DOMAIN, found_id)
 
 
 class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylint: disable=too-many-instance-attributes
@@ -60,6 +76,7 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
         hass: HomeAssistant,
         api: SchoolboxAPIClient,
         *,
+        config_entry: ConfigEntry | None = None,
         student_ids: list[str],
         student_names: dict[str, str] | None = None,
         task_lookahead_days: float = DEFAULT_TASK_LOOKAHEAD_DAYS,
@@ -67,7 +84,8 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
         token: str | None = None,
     ) -> None:
         """Initialize the coordinator."""
-        super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=DEFAULT_SCAN_INTERVAL)
+        super().__init__(hass, _LOGGER, config_entry=config_entry, name=DOMAIN, update_interval=DEFAULT_SCAN_INTERVAL)
+        self._entry_id = config_entry.entry_id if config_entry is not None else None
         self.api = api
         self.student_ids = list(student_ids)
         self.student_names = dict(student_names or {})
@@ -79,6 +97,8 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
         # Raw Schoolbox data from the last successful fetch, per student, so dashboard
         # changes can be re-applied without calling Schoolbox again
         self._last_raw: dict[str, dict[str, Any]] = {}
+        # Students the token couldn't see on the last update (their entities are unavailable)
+        self.inaccessible: dict[str, str] = {}
 
         # Failure tracking for the issue registry
         self.consecutive_failures = 0
@@ -103,9 +123,7 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
 
         try:
             now = dates.get_offset_time()
-            raw_by_student = {}
-            for student_id in self.student_ids:
-                raw_by_student[student_id] = await self._fetch_student_raw(student_id, now)
+            raw_by_student = await self._fetch_all_raw(now)
             # Every student is fetched before any is built, so a failure part way through
             # leaves the stored dashboard changes and the last fetch exactly as they were
             students = {sid: self._build_student_data(sid, raw, now) for sid, raw in raw_by_student.items()}
@@ -124,22 +142,16 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
         except SchoolboxTokenExpiredError as err:
             self._track_failure("SchoolboxTokenExpiredError")
             _LOGGER.warning("The Schoolbox token has expired; a new one is needed")
-            self._create_issue("authentication_error", "authentication_error", severity=ir.IssueSeverity.ERROR)
+            self._create_issue("authentication_error", severity=ir.IssueSeverity.ERROR)
             raise ConfigEntryAuthFailed("Token expired") from err
         except SchoolboxAuthenticationError as err:
             self._track_failure("SchoolboxAuthenticationError")
             _LOGGER.error("Schoolbox rejected the token: %s", err)
-            self._create_issue("authentication_error", "authentication_error", severity=ir.IssueSeverity.ERROR)
+            self._create_issue("authentication_error", severity=ir.IssueSeverity.ERROR)
             raise ConfigEntryAuthFailed(f"Authentication error: {err}") from err
         except _StudentNotAccessible as err:
             self._track_failure("SchoolboxPermissionError")
-            _LOGGER.error("The token can't see student %s's calendar: %s", err.student_id, err)
-            self._create_issue(
-                ISSUE_STUDENT_NOT_ACCESSIBLE,
-                ISSUE_STUDENT_NOT_ACCESSIBLE,
-                severity=ir.IssueSeverity.ERROR,
-                translation_placeholders={"student_id": err.student_id, "error_message": str(err)},
-            )
+            self._note_inaccessible({err.student_id: err})
             raise UpdateFailed(f"No access to student {err.student_id}: {err}") from err
         except SchoolboxConnectionError as err:
             self._track_failure("SchoolboxConnectionError")
@@ -150,7 +162,6 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             if self.consecutive_failures >= 3:
                 self._create_issue(
                     "connection_error",
-                    "connection_error",
                     severity=ir.IssueSeverity.WARNING,
                     translation_placeholders={"consecutive_failures": str(self.consecutive_failures)},
                 )
@@ -159,7 +170,6 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             self._track_failure("SchoolboxRateLimitError")
             _LOGGER.warning("Rate limit error while updating Schoolbox data: %s", err)
             self._create_issue(
-                "rate_limit_error",
                 "rate_limit_error",
                 severity=ir.IssueSeverity.WARNING,
                 translation_placeholders={"update_interval": str(int(DEFAULT_SCAN_INTERVAL.total_seconds() / 60))},
@@ -172,7 +182,6 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             if self.consecutive_data_errors >= 2:
                 self._create_issue(
                     "data_error",
-                    "data_error",
                     severity=ir.IssueSeverity.WARNING,
                     translation_placeholders={"error_message": str(err)},
                 )
@@ -184,11 +193,50 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             if self.consecutive_failures >= 2:
                 self._create_issue(
                     "unexpected_error",
-                    "unexpected_error",
                     severity=ir.IssueSeverity.ERROR,
                     translation_placeholders={"error_message": str(err)},
                 )
             raise UpdateFailed(f"Unexpected error: {err}") from err
+
+    async def _fetch_all_raw(self, now: datetime) -> dict[str, dict[str, Any]]:
+        """Fetch every student the token can see; students it can't are left out (and get an issue).
+
+        Raises:
+            _StudentNotAccessible: the token can't see any of the students.
+        """
+        raw_by_student = {}
+        inaccessible: dict[str, _StudentNotAccessible] = {}
+        for student_id in self.student_ids:
+            try:
+                raw_by_student[student_id] = await self._fetch_student_raw(student_id, now)
+            except _StudentNotAccessible as err:
+                inaccessible[student_id] = err
+        if inaccessible and not raw_by_student:
+            raise next(iter(inaccessible.values()))
+        self._note_inaccessible(inaccessible)
+        return raw_by_student
+
+    def _note_inaccessible(self, inaccessible: dict[str, _StudentNotAccessible]) -> None:
+        """Raise an issue for each student the token can't see, and clear it for the rest.
+
+        Logged once when a student becomes inaccessible and once when they're back.
+        """
+        for student_id in self.student_ids:
+            err = inaccessible.get(student_id)
+            if err is None:
+                if self.inaccessible.pop(student_id, None) is not None:
+                    _LOGGER.info("Student %s's calendar can be read again", student_id)
+                self._dismiss_issue(ISSUE_STUDENT_NOT_ACCESSIBLE, student_id)
+                continue
+            if student_id not in self.inaccessible:
+                _LOGGER.error("The token can't see student %s's calendar: %s", student_id, err)
+            self.inaccessible[student_id] = str(err)
+            self._create_issue(
+                ISSUE_STUDENT_NOT_ACCESSIBLE,
+                severity=ir.IssueSeverity.ERROR,
+                translation_placeholders={"student_id": student_id, "error_message": str(err)},
+                student_id=student_id,
+            )
 
     async def _fetch_student_raw(self, student_id: str, now: datetime) -> dict[str, Any]:
         """Fetch one student's raw timetable and events."""
@@ -199,12 +247,29 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             )
             events = await self.api.get_events(
                 student_id,
-                today_start - timedelta(days=EVENTS_DAYS_BEHIND),
+                self._events_start(student_id, today_start),
                 today_start + timedelta(days=EVENTS_DAYS_AHEAD),
             )
         except SchoolboxPermissionError as err:
             raise _StudentNotAccessible(student_id, str(err)) from err
         return {"timetable": timetable, "events": events}
+
+    def _events_start(self, student_id: str, today_start: datetime) -> datetime:
+        """Where the events fetch starts: the usual window back, or further to keep moved tasks in view.
+
+        A task moved later on the dashboard stays on the cards until its new date, so its
+        Schoolbox date is fetched even when that's older than the usual window (up to a limit).
+        """
+        start = today_start - timedelta(days=EVENTS_DAYS_BEHIND)
+        if self.change_store is None:
+            return start
+        since = (today_start - timedelta(days=EVENTS_DAYS_BEHIND)).date()
+        earliest = earliest_active_change(self.change_store.state, student_id, since)
+        if earliest is None:
+            return start
+        limit = today_start - timedelta(days=EVENTS_MAX_DAYS_BEHIND)
+        wanted = today_start.replace(year=earliest.year, month=earliest.month, day=earliest.day)
+        return max(limit, min(start, wanted))
 
     def _build_student_data(self, student_id: str, raw: dict[str, Any], now: datetime) -> StudentData:
         """Build a student's data from raw Schoolbox data, applying dashboard due date changes.
@@ -281,7 +346,6 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
         if remaining <= timedelta(days=TOKEN_EXPIRY_WARNING_DAYS):
             self._create_issue(
                 ISSUE_TOKEN_EXPIRING,
-                ISSUE_TOKEN_EXPIRING,
                 severity=ir.IssueSeverity.WARNING,
                 translation_placeholders={
                     "expires": self.token_expires.date().isoformat(),
@@ -293,25 +357,25 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
 
     def _create_issue(
         self,
-        issue_id: str,
-        translation_key: str,
+        key: str,
         severity: ir.IssueSeverity = ir.IssueSeverity.ERROR,
         translation_placeholders: dict[str, str] | None = None,
+        student_id: str | None = None,
     ) -> None:
-        """Create or update an issue in the issue registry."""
+        """Create or update this entry's issue (``key`` is also its translation key)."""
         ir.async_create_issue(
             self.hass,
             DOMAIN,
-            issue_id,
+            issue_id(key, self._entry_id, student_id),
             is_fixable=False,
             severity=severity,
-            translation_key=translation_key,
+            translation_key=key,
             translation_placeholders=translation_placeholders or {},
         )
 
-    def _dismiss_issue(self, issue_id: str) -> None:
-        """Dismiss an issue from the issue registry."""
-        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+    def _dismiss_issue(self, key: str, student_id: str | None = None) -> None:
+        """Dismiss this entry's issue."""
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id(key, self._entry_id, student_id))
 
     def _handle_update_success(self, update_time: str) -> None:
         """Reset failure counters and dismiss issues after a successful update."""

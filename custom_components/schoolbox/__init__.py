@@ -1,16 +1,19 @@
 """The Schoolbox integration."""
 
 import logging
+from datetime import datetime
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import aiohttp_client
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.event import async_track_time_change
 
 from .api import SchoolboxAPIClient
 from .const import CONF_TASK_LOOKAHEAD_DAYS, CONF_TOKEN, CONF_URL, DEFAULT_TASK_LOOKAHEAD_DAYS, DOMAIN
-from .coordinator import SchoolboxUpdateCoordinator
+from .coordinator import SchoolboxUpdateCoordinator, async_delete_entry_issues
 from .entry_config import entry_option, student_ids, student_names
 from .frontend import async_register_frontend
 from .services import async_setup_services, async_unload_services
@@ -35,11 +38,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     # Due date changes made on the dashboard (kept in Home Assistant, not Schoolbox)
     change_store = TaskChangeStore(hass, entry.entry_id)
     await change_store.async_load()
+    configured = student_ids(entry)
+    if change_store.forget_students_except(configured):
+        change_store.async_save_delayed()
+    _remove_entities_of_removed_students(hass, entry, configured)
 
     coordinator = SchoolboxUpdateCoordinator(
         hass=hass,
         api=api,
-        student_ids=student_ids(entry),
+        config_entry=entry,
+        student_ids=configured,
         student_names=student_names(entry),
         task_lookahead_days=entry_option(entry, CONF_TASK_LOOKAHEAD_DAYS, DEFAULT_TASK_LOOKAHEAD_DAYS),
         change_store=change_store,
@@ -62,7 +70,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await async_register_frontend(hass)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(async_update_options))
+
+    @callback
+    def _new_day(_now: datetime) -> None:
+        # Overdue, due today and upcoming are relative to today, so re-bucket at midnight
+        # rather than waiting for the next poll
+        entry.async_create_background_task(hass, coordinator.async_rebuild_from_last_fetch(), "schoolbox new day")
+
+    entry.async_on_unload(async_track_time_change(hass, _new_day, hour=0, minute=0, second=1))
 
     _LOGGER.info("Schoolbox integration setup completed for %s", entry.title)
     return True
@@ -91,16 +106,27 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.data.pop(DOMAIN)
             async_unload_services(hass)
 
+        # The entry's issues only matter while it's loaded; a reload raises them again
+        async_delete_entry_issues(hass, entry.entry_id)
+
     _LOGGER.info("Schoolbox integration unloaded for %s", entry.title)
     return unload_ok
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Delete the entry's saved task changes when it's removed."""
+    """Delete the entry's saved task changes and issues when it's removed."""
     await TaskChangeStore(hass, entry.entry_id).async_remove()
+    async_delete_entry_issues(hass, entry.entry_id)
 
 
-async def async_update_options(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload when the options change."""
-    _LOGGER.debug("Updating options for Schoolbox integration %s", entry.title)
-    await hass.config_entries.async_reload(entry.entry_id)
+def _remove_entities_of_removed_students(hass: HomeAssistant, entry: ConfigEntry, configured: list[str]) -> None:
+    """Remove the entities of students taken out of the entry (by reconfiguring).
+
+    Every entity's unique ID ends in "_<student id>".
+    """
+    registry = er.async_get(hass)
+    keep = set(configured)
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.unique_id.rsplit("_", 1)[-1] not in keep:
+            _LOGGER.debug("Removing %s: its student is no longer configured", entity.entity_id)
+            registry.async_remove(entity.entity_id)

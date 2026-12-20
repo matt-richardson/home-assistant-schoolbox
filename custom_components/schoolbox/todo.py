@@ -73,21 +73,16 @@ class SchoolboxTodoListEntity(SchoolboxBaseEntity, TodoListEntity):  # pylint: d
         # Use a dict to deduplicate tasks by their unique ID
         unique_tasks: dict[str, TodoItem] = {}
 
-        # Add tasks from all categories, but deduplicate by task ID
+        # Open work only (completed work isn't in these lists), deduplicated by task ID
         for task_list in (student.upcoming, student.overdue, student.due_today):
             for task in task_list:
                 if task.id and task.id not in unique_tasks:
-                    status = TodoItemStatus.COMPLETED if task.is_completed else TodoItemStatus.NEEDS_ACTION
-                    unique_tasks[task.id] = self._create_todo_item(task, status)
+                    unique_tasks[task.id] = self._create_todo_item(task, TodoItemStatus.NEEDS_ACTION)
 
         return list(unique_tasks.values())
 
     def _create_todo_item(self, task: Task, status: TodoItemStatus) -> TodoItem:
         """Create a TodoItem from a task."""
-        # Create unique ID from task data
-        uid = f"{task.id}_{task.title}"
-        uid = uid.replace(" ", "_").replace("/", "_")[:50]  # Limit length and sanitize
-
         # Create description with additional details
         description_parts = [part for part in (task.subject, task.work_type) if part]
         if task.setter:
@@ -98,7 +93,7 @@ class SchoolboxTodoListEntity(SchoolboxBaseEntity, TodoListEntity):  # pylint: d
         description = "\n".join(description_parts) if description_parts else None
 
         return TodoItem(
-            uid=uid,
+            uid=task.id,  # stable when a teacher renames the task
             summary=task.title,
             status=status,
             due=task.due,

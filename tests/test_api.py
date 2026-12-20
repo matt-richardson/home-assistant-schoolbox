@@ -10,6 +10,7 @@ import pytest
 from conftest import make_jwt, sb_due_work, sb_event
 
 from custom_components.schoolbox.api import (
+    InsecureURLError,
     SchoolboxAPIClient,
     looks_like_jwt,
     normalise_url,
@@ -83,7 +84,7 @@ def _client(session):
     [
         ("school.example.edu.au", "https://school.example.edu.au"),
         ("  https://School.Example.edu.au/calendar?x=1 ", "https://school.example.edu.au"),
-        ("http://school.example.edu.au:8080/", "http://school.example.edu.au:8080"),
+        ("https://school.example.edu.au:8443/", "https://school.example.edu.au:8443"),
         ("ftp://school.example.edu.au", "https://school.example.edu.au"),
     ],
 )
@@ -94,6 +95,13 @@ def test_normalise_url(value, expected):
 @pytest.mark.parametrize("value", ["", "   ", "localhost", "https://"])
 def test_normalise_url_rejects(value):
     with pytest.raises(ValueError):
+        normalise_url(value)
+
+
+@pytest.mark.parametrize("value", ["http://school.example.edu.au", " HTTP://school.example.edu.au/calendar "])
+def test_normalise_url_rejects_http(value):
+    """The token goes with every request, so plain http is refused."""
+    with pytest.raises(InsecureURLError):
         normalise_url(value)
 
 

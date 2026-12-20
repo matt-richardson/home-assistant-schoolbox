@@ -1,15 +1,19 @@
 """Tests for the Schoolbox update coordinator."""
 
 from datetime import date, datetime, timedelta, timezone
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from conftest import make_jwt, sb_due_work, sb_event, sb_lesson, schoolbox_due
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import UpdateFailed
 
-from custom_components.schoolbox.coordinator import ISSUE_STUDENT_NOT_ACCESSIBLE, ISSUE_TOKEN_EXPIRING
+from custom_components.schoolbox.coordinator import (
+    ISSUE_STUDENT_NOT_ACCESSIBLE,
+    ISSUE_TOKEN_EXPIRING,
+)
 from custom_components.schoolbox.coordinator import SchoolboxUpdateCoordinator as Coordinator
+from custom_components.schoolbox.coordinator import async_delete_entry_issues, issue_id
 from custom_components.schoolbox.exceptions import (
     SchoolboxAuthenticationError,
     SchoolboxConnectionError,
@@ -151,7 +155,12 @@ async def test_success_dismisses_issues(hass, issues):
     _create, delete = issues
     await _coordinator(hass, _api())._async_update_data()
     dismissed = {call.args[2] for call in delete.call_args_list}
-    assert {"connection_error", "authentication_error", "data_error", ISSUE_STUDENT_NOT_ACCESSIBLE} <= dismissed
+    assert {
+        "connection_error",
+        "authentication_error",
+        "data_error",
+        f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_4021",
+    } <= dismissed
 
 
 @pytest.mark.parametrize(
@@ -181,8 +190,110 @@ async def test_student_not_accessible(hass, issues):
     api.get_events.side_effect = SchoolboxPermissionError("You do not have permission to view this page.")
     with pytest.raises(UpdateFailed, match="4021"):
         await _coordinator(hass, api)._async_update_data()
-    assert _created(create) == [ISSUE_STUDENT_NOT_ACCESSIBLE]
+    assert _created(create) == [f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_4021"]
+    assert create.call_args.kwargs["translation_key"] == ISSUE_STUDENT_NOT_ACCESSIBLE
     assert create.call_args.kwargs["translation_placeholders"]["student_id"] == "4021"
+
+
+@pytest.mark.asyncio
+async def test_one_inaccessible_student_leaves_the_others(hass, issues):
+    """A student the token can't see is left out (unavailable); their siblings still update."""
+    create, delete = issues
+    api = _api(events=[sb_due_work(505, title="Media Portfolio", due=schoolbox_due(2))])
+
+    async def events(student_id, *_args):
+        if student_id == "1002":
+            raise SchoolboxPermissionError("You do not have permission to view this page.")
+        return [sb_due_work(505, title="Media Portfolio", due=schoolbox_due(2))]
+
+    api.get_events.side_effect = events
+    coordinator = _coordinator(hass, api, student_ids=("4021", "1002"))
+
+    data = await coordinator._async_update_data()
+
+    assert set(data.students) == {"4021"}
+    assert coordinator.inaccessible == {"1002": "You do not have permission to view this page."}
+    assert _created(create) == [f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_1002"]
+    assert f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_4021" in {call.args[2] for call in delete.call_args_list}
+
+    # Back again: the issue is cleared and the student returns
+    api.get_events.side_effect = None
+    api.get_events.return_value = []
+    delete.reset_mock()
+    data = await coordinator._async_update_data()
+    assert set(data.students) == {"4021", "1002"}
+    assert coordinator.inaccessible == {}
+    assert f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_1002" in {call.args[2] for call in delete.call_args_list}
+
+
+@pytest.mark.asyncio
+async def test_issue_ids_belong_to_the_entry(hass, issues):
+    """With a config entry, issue IDs carry its ID, so two entries don't clear each other's issues."""
+    create, delete = issues
+    entry_a, entry_b = MagicMock(entry_id="entry-a"), MagicMock(entry_id="entry-b")
+    soon = make_jwt({"exp": int((datetime.now(timezone.utc) + timedelta(days=5)).timestamp())})
+    later = make_jwt({"exp": int((datetime.now(timezone.utc) + timedelta(days=300)).timestamp())})
+    with patch("homeassistant.helpers.frame.report_usage"):
+        await _coordinator(hass, _api(), config_entry=entry_a, token=soon)._async_update_data()
+        await _coordinator(hass, _api(), config_entry=entry_b, token=later)._async_update_data()
+    assert f"{ISSUE_TOKEN_EXPIRING}_entry-a" in _created(create)
+    deleted = {call.args[2] for call in delete.call_args_list}
+    assert f"{ISSUE_TOKEN_EXPIRING}_entry-b" in deleted
+    assert f"{ISSUE_TOKEN_EXPIRING}_entry-a" not in deleted
+
+
+def test_issue_id():
+    assert issue_id("data_error", None) == "data_error"
+    assert issue_id("data_error", "abc") == "data_error_abc"
+    assert issue_id(ISSUE_STUDENT_NOT_ACCESSIBLE, "abc", "4021") == f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_abc_4021"
+
+
+def test_delete_entry_issues(hass):
+    """Removing an entry deletes its issues, including per-student ones, and no other entry's."""
+    registry = MagicMock()
+    registry.issues = {
+        ("schoolbox", "token_expiring_abc"): None,
+        ("schoolbox", f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_abc_4021"): None,
+        ("schoolbox", "token_expiring_xyz"): None,
+        ("other", "token_expiring_abc"): None,
+    }
+    with (
+        patch("custom_components.schoolbox.coordinator.ir.async_get", return_value=registry),
+        patch("custom_components.schoolbox.coordinator.ir.async_delete_issue") as delete,
+    ):
+        async_delete_entry_issues(hass, "abc")
+    assert sorted(call.args[2] for call in delete.call_args_list) == [
+        f"{ISSUE_STUDENT_NOT_ACCESSIBLE}_abc_4021",
+        "token_expiring_abc",
+    ]
+
+
+@pytest.mark.asyncio
+async def test_events_fetch_reaches_back_for_moved_tasks(hass, issues):  # pylint: disable=unused-argument
+    """A task moved later on the dashboard is fetched until its new date, even past the usual window."""
+    store = MagicMock()
+    midnight = NOW.replace(hour=0, minute=0)
+    store.state = {
+        "4021": {
+            "old": {
+                "last_schoolbox_due": "2026-12-01",
+                "active": {"new_due_date": "2027-03-01"},
+            },
+            "older-but-done": {
+                "last_schoolbox_due": "2026-10-01",
+                "active": {"new_due_date": "2026-11-01"},
+            },
+        }
+    }
+    api = _api()
+    await _coordinator(hass, api, change_store=store)._async_update_data()
+    start = api.get_events.await_args.args[1]
+    assert start.date() == date(2026, 12, 1)
+
+    # Never further back than the limit
+    store.state["4021"]["old"]["last_schoolbox_due"] = "2025-01-01"
+    await _coordinator(hass, api, change_store=store)._async_update_data()
+    assert api.get_events.await_args.args[1] == midnight - timedelta(days=180)
 
 
 @pytest.mark.asyncio

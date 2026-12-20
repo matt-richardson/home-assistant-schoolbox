@@ -135,7 +135,8 @@ def build_overview(student: StudentData, today: date) -> dict[str, Any]:
     ``today`` is passed in rather than read from the student, so a request just after
     midnight buckets against the new day even before the next refresh.
     """
-    tasks = [_task_overview(task, today, student.lookahead_days) for task in student.tasks]
+    # The cards list work still to do, so completed work is left out
+    tasks = [_task_overview(task, today, student.lookahead_days) for task in student.open_tasks]
     tasks.sort(key=lambda t: (t["due"] is None, t["due"] or "", t["title"] or ""))
     return {
         "today": today.isoformat(),

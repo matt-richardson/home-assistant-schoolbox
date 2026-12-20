@@ -30,6 +30,9 @@
         "data": {
           "token": "API token",
           "student_ids": "Student IDs"
+        },
+        "data_description": {
+          "token": "Leave empty to keep the current token. Or paste a new one (or the whole JSON response the snippet prints)."
         }
       }
     },
@@ -41,7 +44,9 @@
       "student_not_accessible": "The token can't see the calendar of student {student_id}. Check the ID, and that the token's account can see that student and has the calendar scope.",
       "cannot_connect": "Couldn't connect to Schoolbox. Check the address and your internet connection.",
       "unexpected_response": "Schoolbox returned an unexpected response (HTTP {status_code}). Please try again later.",
-      "unknown": "An unexpected error occurred. Please try again."
+      "unknown": "An unexpected error occurred. Please try again.",
+      "insecure_url": "Use the https:// address. Schoolbox tokens mustn't be sent over plain http.",
+      "student_already_configured": "One of these students is already shown by another Schoolbox entry for this school."
     },
     "abort": {
       "already_configured": "This Schoolbox site is already set up. To add students, reconfigure the existing entry.",
@@ -75,8 +80,8 @@
       "description": "Failed to connect to Schoolbox after {consecutive_failures} attempts. Check your network connection and Schoolbox server status."
     },
     "rate_limit_error": {
-      "title": "Rate Limit Exceeded",
-      "description": "Too many requests to Schoolbox API. Consider increasing the update interval to {update_interval} minutes or higher."
+      "title": "Schoolbox is limiting requests",
+      "description": "Schoolbox turned away requests because there were too many. The integration checks every {update_interval} minutes and will try again then; if this keeps happening, the school may limit API use."
     },
     "data_error": {
       "title": "Data Processing Error",

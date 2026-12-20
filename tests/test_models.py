@@ -274,3 +274,18 @@ def test_schoolbox_data_student():
     data = make_data(student)
     assert data.student("student-1") is student
     assert data.student("nope") is None
+
+
+def test_completed_work_isnt_counted():
+    """Completed due work isn't upcoming, due today or overdue."""
+    today = date(2027, 2, 17)
+    tasks = [
+        make_task(f"{when}-{status}", due=today + timedelta(days=offset), completion_status=status)
+        for when, offset in (("past", -2), ("today", 0), ("soon", 3))
+        for status in ("Completed", "Todo")
+    ]
+    student = make_student("4021", tasks=tasks, today=today)
+    assert [t.id for t in student.open_tasks] == ["past-Todo", "today-Todo", "soon-Todo"]
+    assert [t.id for t in student.overdue] == ["past-Todo"]
+    assert [t.id for t in student.due_today] == ["today-Todo"]
+    assert [t.id for t in student.upcoming] == ["today-Todo", "soon-Todo"]

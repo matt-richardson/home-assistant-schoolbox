@@ -15,7 +15,7 @@ This is an unofficial integration, not made or supported by Schoolbox.
 - **Calendars**: the timetable, and a second calendar of school events (camps, excursions, holidays, parent evenings) with due work on its due dates
 - **To-do list**: the student's due work
 - **Dashboard cards**: a tasks card and an upcoming classes card, the same as the Firefly integration's
-- **Several students**: one entry can show several students, e.g. siblings at the same school
+- **Several students**: one entry can show several students (with a parent's token), or each student can have their own entry (with their own token)
 
 ## Supported versions
 
@@ -40,7 +40,7 @@ Requires **Home Assistant 2026.9 or newer**. Tested in CI on **Python 3.14 and 3
 
 ## Configuration
 
-Setup asks for three things: your school's Schoolbox address, an API token, and the students to show.
+Setup asks for three things: your school's Schoolbox address (https only, since the token is sent with every request), an API token, and the students to show.
 
 ### Getting a token
 
@@ -56,7 +56,7 @@ Schoolbox lets a logged-in user create personal API tokens. The integration only
 
 4. It prints Schoolbox's response: JSON with the token (a long string starting `eyJ`) in its `token` field and your account in `user`. Copy the whole response into the setup form's token field; the integration takes the token from it. Pasting just the token works too.
 
-Treat the token like a password: anyone with it can read the calendar. It lasts 12 months (the most Schoolbox allows). Home Assistant raises a repair issue 30 days before it expires; make a new one the same way and enter it by reconfiguring the integration. If Schoolbox rejects the token sooner (e.g. it was revoked), Home Assistant asks for a new one.
+Treat the token like a password: anyone with it can read the calendar. It lasts 12 months (the most Schoolbox allows). Home Assistant raises a repair issue 30 days before it expires; make a new one the same way and enter it by reconfiguring the integration. Reconfiguring doesn't show the current token; leave the field empty to keep it. If Schoolbox rejects the token sooner (e.g. it was revoked), Home Assistant asks for a new one.
 
 Some schools turn API tokens off. If the snippet prints an error instead of a token, ask the school.
 
@@ -68,7 +68,9 @@ You can give each a name after an equals sign, e.g. `4021=Alex, 1002=Sam`. Other
 
 If you paste the snippet's whole JSON response as the token, you can leave the student IDs empty: the integration uses the account the token belongs to (its `user.id`). That's right for a student's own token; with a parent's token, list the children's IDs.
 
-A student's own token can only see their own calendar. A parent account's token can see each of their children's, so with a parent token you can list all your children in one entry. To add a student later (e.g. once the school issues a parent account), reconfigure the integration.
+A student's own token can only see their own calendar. A parent account's token can see each of their children's, so with a parent token you can list all your children in one entry. With students' own tokens, add the integration once per student; each student can only be in one entry per school.
+
+To add or remove a student later (e.g. once the school issues a parent account), reconfigure the integration. A removed student's entities and saved due date changes are deleted. If the token loses access to one student (e.g. they've left the school), only that student's entities become unavailable, with a repair issue naming them.
 
 ### Options
 
@@ -151,8 +153,8 @@ Everything comes from one Schoolbox endpoint, the calendar (`/calendar/ajax/full
 
 The documented assessment endpoints are only open to Schoolbox superusers, so due work comes from the calendar instead. That means:
 
-- **Completed** is whatever Schoolbox's calendar says. Schools differ in whether submitting work marks it complete there.
-- Due work older than 4 weeks drops off, even if it's still overdue.
+- **Completed** is whatever Schoolbox's calendar says. Schools differ in whether submitting work marks it complete there. Completed work is left out of the sensors, cards and to-do list; the school events calendar still shows it, marked completed.
+- Due work older than 4 weeks drops off, even if it's still overdue. Work moved later on the dashboard stays until its new date (up to 6 months back).
 - During holidays the timetable shows the next term's lessons once the school has published them; until then it's empty.
 
 Timetable lessons arrive as titles like "Day 6, Period 1, Year 9 Food Technology (-FT01-B), F12". The integration reads the subject, period and room from that. Schools that format titles differently may show the whole title as the subject. Please open an issue with an example if yours does.

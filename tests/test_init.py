@@ -2,7 +2,7 @@
 
 from contextlib import contextmanager
 from types import MappingProxyType
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from conftest import TEST_TOKEN, create_config_entry_with_version_compat
@@ -11,10 +11,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 
 from custom_components.schoolbox import (
+    _remove_entities_of_removed_students,
     async_remove_entry,
     async_setup_entry,
     async_unload_entry,
-    async_update_options,
 )
 from custom_components.schoolbox.const import DOMAIN
 
@@ -35,6 +35,8 @@ def _setup_patches(hass, coordinator=None):
         patch("custom_components.schoolbox.TaskChangeStore") as store_class,
         patch("custom_components.schoolbox.aiohttp_client.async_get_clientsession") as get_session,
         patch.object(hass.config_entries, "async_forward_entry_setups", return_value=True) as forward,
+        patch("custom_components.schoolbox._remove_entities_of_removed_students") as remove_entities,
+        patch("custom_components.schoolbox.async_track_time_change") as track_time,
     ):
         coordinator_class.return_value = coordinator or AsyncMock()
         store_class.return_value.async_load = AsyncMock()
@@ -44,6 +46,8 @@ def _setup_patches(hass, coordinator=None):
             "store_class": store_class,
             "session": get_session.return_value,
             "forward": forward,
+            "remove_entities": remove_entities,
+            "track_time": track_time,
         }
 
 
@@ -198,7 +202,59 @@ async def test_remove_entry_removes_store(hass: HomeAssistant, mock_config_entry
 
 
 @pytest.mark.asyncio
-async def test_update_options_reloads(hass: HomeAssistant, mock_config_entry: ConfigEntry) -> None:
-    with patch.object(hass.config_entries, "async_reload", new=AsyncMock()) as reload:
-        await async_update_options(hass, mock_config_entry)
-    reload.assert_awaited_once_with(mock_config_entry.entry_id)
+async def test_remove_entry_deletes_issues(hass: HomeAssistant, mock_config_entry: ConfigEntry) -> None:
+    with (
+        patch("custom_components.schoolbox.TaskChangeStore") as store_class,
+        patch("custom_components.schoolbox.async_delete_entry_issues") as delete_issues,
+    ):
+        store_class.return_value.async_remove = AsyncMock()
+        await async_remove_entry(hass, mock_config_entry)
+    delete_issues.assert_called_once_with(hass, mock_config_entry.entry_id)
+
+
+@pytest.mark.asyncio
+async def test_setup_cleans_up_removed_students_and_tracks_midnight(
+    hass: HomeAssistant, mock_config_entry: ConfigEntry
+) -> None:
+    """Setup drops removed students' saved changes and entities, and re-buckets tasks at midnight.
+
+    Options changes reload through the options flow, so there's no update listener (which
+    would reload a second time after reauth and reconfigure).
+    """
+    coordinator = AsyncMock()
+    with _setup_patches(hass, coordinator) as mocks:
+        store = mocks["store_class"].return_value
+        store.forget_students_except.return_value = True
+        assert await async_setup_entry(hass, mock_config_entry) is True
+
+    configured = ["test-student-123", "test-student-456"]
+    store.forget_students_except.assert_called_once_with(configured)
+    store.async_save_delayed.assert_called_once()
+    mocks["remove_entities"].assert_called_once_with(hass, mock_config_entry, configured)
+    assert not mock_config_entry.update_listeners
+    assert mocks["coordinator_class"].call_args.kwargs["config_entry"] is mock_config_entry
+
+    track = mocks["track_time"]
+    assert track.call_args.kwargs == {"hour": 0, "minute": 0, "second": 1}
+    new_day = track.call_args.args[1]
+    with patch.object(mock_config_entry, "async_create_background_task") as background:
+        new_day(None)
+    background.assert_called_once()
+    background.call_args.args[1].close()
+    coordinator.async_rebuild_from_last_fetch.assert_called_once()
+
+
+def test_remove_entities_of_removed_students(hass: HomeAssistant, mock_config_entry: ConfigEntry) -> None:
+    """Entities whose unique ID ends in a student no longer configured are removed."""
+    entries = [
+        MagicMock(entity_id="sensor.a", unique_id="test-entry-id_upcoming_tasks_4021"),
+        MagicMock(entity_id="calendar.b", unique_id="test-entry-id_calendar_1002"),
+        MagicMock(entity_id="todo.c", unique_id="test-entry-id_todo_1002"),
+    ]
+    registry = MagicMock()
+    with (
+        patch("custom_components.schoolbox.er.async_get", return_value=registry),
+        patch("custom_components.schoolbox.er.async_entries_for_config_entry", return_value=entries),
+    ):
+        _remove_entities_of_removed_students(hass, mock_config_entry, ["1002"])
+    registry.async_remove.assert_called_once_with("sensor.a")

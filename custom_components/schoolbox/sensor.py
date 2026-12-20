@@ -1,12 +1,13 @@
 """Sensor platform for Schoolbox integration."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Dict, List, Optional, Sequence
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_point_in_time
 from homeassistant.util import dt as dt_util
 
 from . import dates
@@ -86,7 +87,7 @@ class SchoolboxSensor(SchoolboxBaseEntity, SensorEntity):
 
         self._config_entry = config_entry
         self._sensor_type = sensor_type
-        self._sensor_config = sensor_config
+        self._unsub_boundary: CALLBACK_TYPE | None = None
 
         # Generate unique entity ID
         self._attr_unique_id = f"{config_entry.entry_id}_{sensor_type}_{student_id}"
@@ -105,6 +106,50 @@ class SchoolboxSensor(SchoolboxBaseEntity, SensorEntity):
                     pass
             else:
                 self._attr_device_class = device_class
+
+    async def async_added_to_hass(self) -> None:
+        """Start following lesson changes, for the class sensors."""
+        await super().async_added_to_hass()
+        if self._sensor_type in _CLASS_SENSORS:
+            self.async_on_remove(self._cancel_boundary)
+            self._schedule_boundary()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Write the new state, and re-plan the next lesson change from the new timetable."""
+        super()._handle_coordinator_update()
+        if self._sensor_type in _CLASS_SENSORS:
+            self._schedule_boundary()
+
+    @callback
+    def _schedule_boundary(self) -> None:
+        """Update the class sensors when the next lesson starts or the current one ends.
+
+        Without this they'd only change on the next poll, up to 15 minutes late.
+        """
+        self._cancel_boundary()
+        student = self._student
+        if student is None:
+            return
+        now = dates.get_offset_time()
+        boundary = _next_lesson_boundary(student.lessons, now)
+        if boundary is None:
+            return
+        # The timetable is in "offset" time (see dates.py); the timer runs on real time
+        real_point = dt_util.now() + (boundary - now) + timedelta(seconds=1)
+        self._unsub_boundary = async_track_point_in_time(self.hass, self._boundary_reached, real_point)
+
+    @callback
+    def _boundary_reached(self, _now: datetime) -> None:
+        self._unsub_boundary = None
+        self.async_write_ha_state()
+        self._schedule_boundary()
+
+    @callback
+    def _cancel_boundary(self) -> None:
+        if self._unsub_boundary is not None:
+            self._unsub_boundary()
+            self._unsub_boundary = None
 
     @property
     def native_value(self) -> Optional[str | int]:
@@ -287,6 +332,15 @@ class SchoolboxSensor(SchoolboxBaseEntity, SensorEntity):
             "current_time": now.isoformat(),
             "context": "next_class_today" if is_today else "next_class_future_day",
         }
+
+
+_CLASS_SENSORS = (SENSOR_CURRENT_CLASS, SENSOR_NEXT_CLASS)
+
+
+def _next_lesson_boundary(lessons: Sequence[Lesson], now: datetime) -> datetime | None:
+    """The next time a lesson starts or ends after now, when the class sensors change."""
+    times = [t for lesson in lessons for t in (lesson.start, lesson.end) if t > now]
+    return min(times, default=None)
 
 
 def _current_lesson(lessons: Sequence[Lesson], now: datetime) -> Lesson | None:

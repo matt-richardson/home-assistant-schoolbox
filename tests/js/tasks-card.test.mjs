@@ -264,7 +264,7 @@ test("the dialog shows the subject without a leading Year N", async () => {
   const { card } = await makeCard();
   card.overview = { ...OVERVIEW, tasks: OVERVIEW.tasks.map((t) => (t.id === "69040" ? { ...t, subject: "Year 8 Systems Engineering" } : t)) };
   const html = openDialog(card, "69040").shadowRoot.innerHTML;
-  assert.match(html, /<div class="meta">Systems Engineering · Ms Rivera · Not submitted<\/div>/);
+  assert.match(html, /<div class="meta">Systems Engineering · Ms Rivera<\/div>/);
 });
 
 test("after 'not ready', the card fetches again as soon as the entity changes", async () => {

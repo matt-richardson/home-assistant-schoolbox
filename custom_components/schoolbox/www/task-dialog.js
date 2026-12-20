@@ -139,7 +139,7 @@ class SchoolboxTaskDialog extends HTMLElement {
       <div class="backdrop">
         <div class="dialog" role="dialog" aria-modal="true" aria-label="${escapeHtml(task.title)}">
           <h2>${escapeHtml(task.title)}</h2>
-          <div class="meta">${meta} · Not submitted</div>
+          <div class="meta">${meta}</div>
           <label>Schoolbox says due</label>
           <div class="readonly">${formatDay(task.schoolbox_due) || "No due date"}</div>
           <label for="due">New due date</label>

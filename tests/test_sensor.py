@@ -1,7 +1,7 @@
 """Test the Schoolbox sensor platform."""
 
 from dataclasses import replace
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from types import MappingProxyType
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -1502,3 +1502,81 @@ async def test_sensor_truncates_long_descriptions(mock_coordinator, mock_config_
     sensor = SchoolboxSensor(mock_coordinator, mock_config_entry, SENSOR_TASKS_DUE_TODAY, "test-student-123")
     descriptions = {task["title"]: task["description"] for task in sensor.extra_state_attributes["tasks"]}
     assert descriptions == {"Long": "x" * 100 + "...", "Exact": "y" * 100}
+
+
+# --- Following lesson changes --------------------------------------------------
+
+
+def test_next_lesson_boundary():
+    """The next start or end of a lesson after now."""
+    from custom_components.schoolbox.sensor import _next_lesson_boundary  # pylint: disable=import-outside-toplevel
+
+    base = datetime(2027, 2, 17, 9, 0, tzinfo=timezone.utc)
+    lessons = [make_lesson(base), make_lesson(base + timedelta(hours=2))]
+    assert _next_lesson_boundary(lessons, base - timedelta(minutes=5)) == base
+    assert _next_lesson_boundary(lessons, base + timedelta(minutes=5)) == base + timedelta(hours=1)
+    assert _next_lesson_boundary(lessons, base + timedelta(hours=1, minutes=5)) == base + timedelta(hours=2)
+    assert _next_lesson_boundary(lessons, base + timedelta(hours=4)) is None
+
+
+@pytest.mark.parametrize("sensor_type", [SENSOR_CURRENT_CLASS, SENSOR_NEXT_CLASS])
+@pytest.mark.asyncio
+async def test_class_sensors_update_at_lesson_boundaries(mock_coordinator, mock_config_entry, sensor_type):
+    """The class sensors write their state when a lesson starts or ends, not only on the next poll."""
+    now = datetime(2027, 2, 17, 9, 30, tzinfo=timezone.utc)
+    _set_lessons(mock_coordinator, make_lesson(now - timedelta(minutes=30)), make_lesson(now + timedelta(hours=1)))
+    sensor = SchoolboxSensor(mock_coordinator, mock_config_entry, sensor_type, CHILD)
+    sensor.hass = MagicMock()
+    unsubs = []
+
+    def track(_hass, action, point):
+        unsubs.append(MagicMock())
+        track.calls.append((action, point))
+        return unsubs[-1]
+
+    track.calls = []
+    with (
+        patch("custom_components.schoolbox.sensor.dates.get_offset_time", return_value=now),
+        patch("custom_components.schoolbox.sensor.dt_util.now", return_value=now),
+        patch("custom_components.schoolbox.sensor.async_track_point_in_time", side_effect=track),
+        patch("homeassistant.helpers.update_coordinator.CoordinatorEntity.async_added_to_hass", new=AsyncMock()),
+        patch.object(sensor, "async_on_remove") as on_remove,
+        patch.object(sensor, "async_write_ha_state") as write,
+    ):
+        await sensor.async_added_to_hass()
+        # The current lesson ends at 10:00 (plus a second, so the change has happened)
+        assert track.calls[-1][1] == now + timedelta(minutes=30, seconds=1)
+
+        # A new timetable re-plans, cancelling the old timer
+        sensor._handle_coordinator_update()
+        assert unsubs[0].called
+        assert len(track.calls) == 2
+
+        # At the boundary the state is written and the next one planned
+        track.calls[-1][0](now)
+        write.assert_called()
+        assert len(track.calls) == 3
+
+        # Removing the entity cancels the timer
+        on_remove.call_args.args[0]()
+        assert unsubs[-1].called
+
+    # With no data for the student there's nothing to follow
+    mock_coordinator.data = make_data()
+    with patch("custom_components.schoolbox.sensor.async_track_point_in_time") as tracker:
+        sensor._schedule_boundary()
+    tracker.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_task_sensors_dont_follow_lessons(mock_coordinator, mock_config_entry):
+    sensor = SchoolboxSensor(mock_coordinator, mock_config_entry, SENSOR_UPCOMING_TASKS, CHILD)
+    sensor.hass = MagicMock()
+    with (
+        patch("custom_components.schoolbox.sensor.async_track_point_in_time") as tracker,
+        patch("homeassistant.helpers.update_coordinator.CoordinatorEntity.async_added_to_hass", new=AsyncMock()),
+        patch.object(sensor, "async_write_ha_state"),
+    ):
+        await sensor.async_added_to_hass()
+        sensor._handle_coordinator_update()
+    tracker.assert_not_called()

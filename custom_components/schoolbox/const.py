@@ -21,6 +21,8 @@ DEFAULT_SHOW_CLASS_TIMES = False
 # How far around today the coordinator fetches
 TIMETABLE_DAYS_AHEAD = 70  # lessons: far enough to reach next term across the summer holidays
 EVENTS_DAYS_BEHIND = 28  # due work still open (overdue) and recent school events
+# Furthest back the events fetch reaches to keep tasks moved later on the dashboard in view
+EVENTS_MAX_DAYS_BEHIND = 180
 EVENTS_DAYS_AHEAD = 90  # due work and school events coming up
 
 # Warn this many days before the API token expires

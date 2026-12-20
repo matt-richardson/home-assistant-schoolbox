@@ -21,7 +21,7 @@ from homeassistant.core import callback
 from homeassistant.helpers import aiohttp_client, selector
 
 from . import dates
-from .api import SchoolboxAPIClient, looks_like_jwt, normalise_url
+from .api import InsecureURLError, SchoolboxAPIClient, looks_like_jwt, normalise_url
 from .const import (
     CALENDAR_SCOPE,
     CONF_SCHOOL_NAME,
@@ -35,7 +35,7 @@ from .const import (
     DOMAIN,
     TOKEN_HELP_URL,
 )
-from .entry_config import entry_option, students
+from .entry_config import entry_option, student_ids, students
 from .exceptions import (
     SchoolboxAuthenticationError,
     SchoolboxConnectionError,
@@ -107,6 +107,11 @@ def extract_token(value: Any) -> str:
     if text.lower().startswith("bearer "):
         return text[7:].strip()
     return text
+
+
+def entry_unique_id(url: str, found: list[dict[str, str]]) -> str:
+    """An entry's unique ID: the site's host and its students, so each student is set up once per site."""
+    return f"{url.split('://', 1)[1]}/{','.join(sorted(student['id'] for student in found))}"
 
 
 def format_students(items: list[dict[str, str]]) -> str:
@@ -197,6 +202,8 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         """
         try:
             url = normalise_url(url_text)
+        except InsecureURLError as err:
+            raise _CheckFailed("insecure_url") from err
         except ValueError as err:
             raise _CheckFailed("invalid_url") from err
         token = extract_token(token_text)
@@ -247,11 +254,13 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
             )
             if checked is not None:
                 url, token, found = checked
-                await self.async_set_unique_id(url.split("://", 1)[1])
+                if self._entry_with_students(url, found) is not None:
+                    return self.async_abort(reason="already_configured")
+                await self.async_set_unique_id(entry_unique_id(url, found))
                 self._abort_if_unique_id_configured()
                 school_name = str(user_input.get(CONF_SCHOOL_NAME) or "").strip()
                 return self.async_create_entry(
-                    title=school_name or url.split("://", 1)[1],
+                    title=self._entry_title(url, school_name, found),
                     data={
                         CONF_URL: url,
                         CONF_TOKEN: token,
@@ -265,6 +274,26 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
             errors=errors,
             description_placeholders=placeholders,
         )
+
+    def _entry_with_students(
+        self, url: str, found: list[dict[str, str]], ignore: str | None = None
+    ) -> config_entries.ConfigEntry | None:
+        """Another entry for the same site that already shows one of these students, if any."""
+        wanted = {student["id"] for student in found}
+        for entry in self._async_current_entries(include_ignore=False):
+            if entry.entry_id != ignore and entry.data.get(CONF_URL) == url and wanted & set(student_ids(entry)):
+                return entry
+        return None
+
+    def _entry_title(self, url: str, school_name: str, found: list[dict[str, str]]) -> str:
+        """The school's name or address, plus the students' names when the site already has an entry.
+
+        Brothers and sisters with their own student tokens each need an entry, so this tells them apart.
+        """
+        title = school_name or url.split("://", 1)[1]
+        others = [e for e in self._async_current_entries(include_ignore=False) if e.data.get(CONF_URL) == url]
+        names = ", ".join(student["name"] or student["id"] for student in found)
+        return f"{title} ({names})" if others and names else title
 
     async def async_step_reauth(self, entry_data: dict[str, Any]) -> ConfigFlowResult:
         """Start reauthentication: Schoolbox rejected the token or it expired."""
@@ -297,18 +326,26 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         if user_input is not None:
             checked = await self._run_checks(
                 entry.data[CONF_URL],
-                user_input[CONF_TOKEN],
+                str(user_input.get(CONF_TOKEN) or "").strip() or entry.data[CONF_TOKEN],
                 user_input.get(CONF_STUDENT_IDS, ""),
                 errors,
                 placeholders,
             )
             if checked is not None:
-                _url, token, found = checked
-                return self.async_update_reload_and_abort(entry, data_updates={CONF_TOKEN: token, CONF_STUDENTS: found})
-        defaults = {CONF_TOKEN: entry.data[CONF_TOKEN], CONF_STUDENT_IDS: format_students(students(entry))}
+                url, token, found = checked
+                if self._entry_with_students(url, found, ignore=entry.entry_id) is not None:
+                    errors["base"] = "student_already_configured"
+                else:
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        unique_id=entry_unique_id(url, found),
+                        data_updates={CONF_TOKEN: token, CONF_STUDENTS: found},
+                    )
+        # The saved token isn't sent back to the browser: leaving the field empty keeps it
+        defaults = {CONF_STUDENT_IDS: format_students(students(entry))}
         schema = probatio.Schema(
             {
-                probatio.Required(CONF_TOKEN): _token_selector(),
+                probatio.Optional(CONF_TOKEN): _token_selector(),
                 probatio.Optional(CONF_STUDENT_IDS): str,
             }
         )
@@ -326,7 +363,7 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         return SchoolboxOptionsFlowHandler()
 
 
-class SchoolboxOptionsFlowHandler(config_entries.OptionsFlow):
+class SchoolboxOptionsFlowHandler(config_entries.OptionsFlowWithReload):
     """Handle Schoolbox options."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:

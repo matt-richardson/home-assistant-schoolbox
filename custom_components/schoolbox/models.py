@@ -297,23 +297,28 @@ class StudentData:  # pylint: disable=too-many-instance-attributes
     events: tuple[SchoolEvent, ...] = ()
 
     @property
+    def open_tasks(self) -> list[Task]:
+        """Tasks Schoolbox doesn't mark completed.
+
+        Schoolbox's calendar returns completed due work too, so everything that counts or
+        lists work still to do starts from these.
+        """
+        return [t for t in self.tasks if not t.is_completed]
+
+    @property
     def upcoming(self) -> list[Task]:
-        """Tasks due from today up to the lookahead."""
-        return [t for t in self.tasks if bucket(t.due, self.today, self.lookahead_days) is Bucket.THIS_WEEK]
+        """Open tasks due from today up to the lookahead."""
+        return [t for t in self.open_tasks if bucket(t.due, self.today, self.lookahead_days) is Bucket.THIS_WEEK]
 
     @property
     def overdue(self) -> list[Task]:
-        """Uncompleted tasks due before today."""
-        return [
-            t
-            for t in self.tasks
-            if bucket(t.due, self.today, self.lookahead_days) is Bucket.OVERDUE and not t.is_completed
-        ]
+        """Open tasks due before today."""
+        return [t for t in self.open_tasks if bucket(t.due, self.today, self.lookahead_days) is Bucket.OVERDUE]
 
     @property
     def due_today(self) -> list[Task]:
-        """Tasks due today."""
-        return [t for t in self.tasks if t.due == self.today]
+        """Open tasks due today."""
+        return [t for t in self.open_tasks if t.due == self.today]
 
 
 @dataclass(frozen=True)

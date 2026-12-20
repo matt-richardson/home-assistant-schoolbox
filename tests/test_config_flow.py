@@ -1,10 +1,11 @@
 """Test the Schoolbox config flow: setup, reauthentication, reconfiguration and options."""
 
 import json
+from types import MappingProxyType
 from unittest.mock import AsyncMock, patch
 
 import pytest
-from conftest import TEST_TOKEN, sb_event
+from conftest import TEST_TOKEN, create_config_entry_with_version_compat, sb_event
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -125,7 +126,7 @@ async def test_user_flow_creates_entry(
         "students": [{"id": "4021", "name": "Alex"}],
         "school_name": "",
     }
-    assert result["result"].unique_id == "school.example.edu.au"
+    assert result["result"].unique_id == "school.example.edu.au/4021"
     assert get_events.await_args.args[0] == "4021"
 
 
@@ -237,12 +238,56 @@ async def test_user_flow_unexpected_response(hass: HomeAssistant) -> None:
 
 
 @pytest.mark.asyncio
-async def test_user_flow_already_configured(hass: HomeAssistant, mock_config_entry) -> None:
-    """The same Schoolbox site can't be added twice."""
-    hass.config_entries._entries[mock_config_entry.entry_id] = mock_config_entry
-    result, _ = await _submit(hass, _form())
-    assert result["type"] == FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+def _entry_for(student_ids, entry_id="existing", title="school.example.edu.au"):
+    return create_config_entry_with_version_compat(
+        version=1,
+        minor_version=1,
+        domain=DOMAIN,
+        title=title,
+        data={
+            "url": "https://school.example.edu.au",
+            "token": TEST_TOKEN,
+            "students": [{"id": sid, "name": ""} for sid in student_ids],
+            "school_name": "",
+        },
+        options={},
+        entry_id=entry_id,
+        unique_id=f"school.example.edu.au/{','.join(sorted(student_ids))}",
+        source="user",
+        discovery_keys=MappingProxyType({}),
+    )
+
+
+@pytest.mark.asyncio
+async def test_user_flow_already_configured(hass: HomeAssistant) -> None:
+    """A student already shown for the site can't be added again, even alongside others."""
+    existing = _entry_for(["4021"])
+    hass.config_entries._entries[existing.entry_id] = existing
+    for student_ids in ("4021", "1002, 4021"):
+        result, _ = await _submit(hass, _form(student_ids=student_ids))
+        assert result["type"] == FlowResultType.ABORT
+        assert result["reason"] == "already_configured"
+
+
+@pytest.mark.asyncio
+async def test_user_flow_sibling_with_own_token(
+    hass: HomeAssistant, mock_setup_entry
+) -> None:  # pylint: disable=unused-argument
+    """A brother or sister with their own student token gets their own entry, titled with their name."""
+    existing = _entry_for(["4021"])
+    hass.config_entries._entries[existing.entry_id] = existing
+    result, _ = await _submit(hass, _form(student_ids="1002=Sam"))
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["title"] == "school.example.edu.au (Sam)"
+    assert result["result"].unique_id == "school.example.edu.au/1002"
+
+
+@pytest.mark.asyncio
+async def test_user_flow_rejects_http(hass: HomeAssistant) -> None:
+    """The token goes with every request, so a plain http address is refused."""
+    result, get_events = await _submit(hass, _form(url="http://school.example.edu.au"))
+    assert result["errors"] == {"base": "insecure_url"}
+    get_events.assert_not_awaited()
 
 
 # --- Reauthentication --------------------------------------------------------
@@ -297,8 +342,37 @@ async def test_reconfigure_shows_current_students(hass: HomeAssistant, mock_conf
     result = await _start(hass, mock_config_entry, config_entries.SOURCE_RECONFIGURE)
     assert result["type"] == FlowResultType.FORM
     assert result["step_id"] == "reconfigure"
-    suggested = {str(key): key.description["suggested_value"] for key in result["data_schema"].schema}
-    assert suggested == {"token": TEST_TOKEN, "student_ids": "test-student-123=Alex, test-student-456"}
+    suggested = {str(key): (key.description or {}).get("suggested_value") for key in result["data_schema"].schema}
+    # The saved token isn't sent back to the browser
+    assert suggested == {"token": None, "student_ids": "test-student-123=Alex, test-student-456"}
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_empty_token_keeps_the_saved_one(hass: HomeAssistant, mock_config_entry) -> None:
+    result = await _start(hass, mock_config_entry, config_entries.SOURCE_RECONFIGURE)
+    with (
+        patch(GET_EVENTS, new=AsyncMock(return_value=[])),
+        patch.object(hass.config_entries, "async_update_entry", return_value=True) as update,
+        patch.object(hass.config_entries, "async_schedule_reload"),
+    ):
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"student_ids": "4021=Jamie"})
+    assert result["reason"] == "reconfigure_successful"
+    assert update.call_args.kwargs["data"]["token"] == TEST_TOKEN
+    assert update.call_args.kwargs["unique_id"] == "school.example.edu.au/4021"
+
+
+@pytest.mark.asyncio
+async def test_reconfigure_student_in_another_entry(hass: HomeAssistant, mock_config_entry) -> None:
+    """A student another entry for the site already shows can't be added."""
+    other = _entry_for(["1002"], entry_id="other")
+    hass.config_entries._entries[other.entry_id] = other
+    result = await _start(hass, mock_config_entry, config_entries.SOURCE_RECONFIGURE)
+    with patch(GET_EVENTS, new=AsyncMock(return_value=[])):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"token": NEW_TOKEN, "student_ids": "4021, 1002"}
+        )
+    assert result["type"] == FlowResultType.FORM
+    assert result["errors"] == {"base": "student_already_configured"}
 
 
 @pytest.mark.asyncio
@@ -348,3 +422,14 @@ async def test_options_flow(hass: HomeAssistant, mock_config_entry) -> None:
     )
     assert result["type"] == FlowResultType.CREATE_ENTRY
     assert result["data"] == {"task_lookahead_days": 10, "show_class_times": True}
+
+
+def test_is_matching():
+    from custom_components.schoolbox.config_flow import SchoolboxConfigFlow  # pylint: disable=import-outside-toplevel
+
+    one, two, three = SchoolboxConfigFlow(), SchoolboxConfigFlow(), SchoolboxConfigFlow()
+    one.context = {"unique_id": "school.example.edu.au/4021"}
+    two.context = {"unique_id": "school.example.edu.au/4021"}
+    three.context = {}
+    assert one.is_matching(two)
+    assert not three.is_matching(one)

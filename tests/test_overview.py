@@ -297,3 +297,11 @@ def test_overview_json_is_plain():
     overview = build_overview(_student(tasks), TODAY)
     json.dumps(overview)
     assert all(type(t["bucket"]) is str for t in overview["tasks"])  # pylint: disable=unidiomatic-typecheck
+
+
+def test_completed_work_left_out():
+    """Schoolbox's calendar returns completed due work too; the cards list only work still to do."""
+    done = make_task("done", due=TODAY - timedelta(days=3), completion_status="Completed")
+    open_task = make_task("open", due=TODAY - timedelta(days=3))
+    overview = build_overview(_student([done, open_task]), TODAY)
+    assert [task["id"] for task in overview["tasks"]] == ["open"]

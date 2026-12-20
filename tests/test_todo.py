@@ -286,16 +286,11 @@ async def test_todo_items_with_mixed_completion_status():
 
     todo_items = entity.todo_items
 
-    # Should include both completed and pending tasks
+    # Schoolbox's calendar returns completed work too; the list is work still to do
     assert todo_items is not None
-    assert len(todo_items) == 2
-
-    # Check that completed status is properly mapped
-    completed_item = next(item for item in todo_items if item.summary == "Completed Task")
-    pending_item = next(item for item in todo_items if item.summary == "Pending Task")
-
-    assert completed_item.status == TodoItemStatus.COMPLETED
-    assert pending_item.status == TodoItemStatus.NEEDS_ACTION
+    assert [(item.summary, item.status) for item in todo_items] == [("Pending Task", TodoItemStatus.NEEDS_ACTION)]
+    # The item's ID is the task's, so it stays the same if a teacher renames the task
+    assert todo_items[0].uid == "pending456"
 
 
 @pytest.mark.asyncio

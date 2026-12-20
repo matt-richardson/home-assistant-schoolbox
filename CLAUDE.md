@@ -11,7 +11,7 @@ This is a Home Assistant custom integration for Schoolbox (a school learning pla
 - **API Layer** (`api.py`): async client for Schoolbox's calendar endpoint, `/calendar/ajax/full`, authorised with a personal API token (a JWT the user creates while logged in). With `timetableCalendar=true` it returns timetable lessons; without, school events and due work. Ranges are fetched in month-long chunks.
 - **Models** (`models.py`): lessons (parsed from titles like "Day 6, Period 1, Year 9 Food Technology (-FT01-B), F12"), due work tasks, and school events
 - **Data Coordinator** (`coordinator.py`): fetches each student every 15 minutes, applies dashboard due date changes, and raises repair issues (including one 30 days before the token expires)
-- **Config Flow** (`config_flow.py`): site address + token + student IDs, checked against Schoolbox; reauth for a new token; reconfigure to change the token or students
+- **Config Flow** (`config_flow.py`): site address (https only) + token + student IDs, checked against Schoolbox; reauth for a new token; reconfigure to change the token or students. The unique ID is the host plus the students, so siblings with their own tokens get an entry each
 - **Sensor Platform** (`sensor.py`): upcoming tasks, tasks due today, overdue tasks, current class, next class
 - **Calendar Platform** (`calendar.py`): a timetable calendar and a school events calendar (with due work) per student
 - **Todo Platform** (`todo.py`): due work as a read-only todo list
@@ -34,16 +34,16 @@ This integration targets Home Assistant Silver tier certification, requiring:
 - Config entry unloading support
 - UI-based reauthentication
 - Proper error handling and entity unavailable states
-- Modern Python async patterns (3.11+)
+- Modern Python async patterns (Python 3.14+)
 
-See [schoolbox-cloud-technical-spec.md](docs/schoolbox-cloud-technical-spec.md) for complete Bronze + Silver tier checklist.
+See the [integration quality scale](https://developers.home-assistant.io/docs/core/integration-quality-scale/) for the Bronze and Silver rules.
 
 ## Data Models
 
 Key entities the integration handles:
 - **Tasks**: Homework/assignments with due dates, subjects, and types
 - **Events**: School calendar events (via calendar platform)
-- **Todo Items**: Interactive task management (via todo platform)
+- **Todo Items**: open due work as a read-only todo list
 - **Multi-student support**: Family dashboard + individual student views
 
 ## Testing Strategy

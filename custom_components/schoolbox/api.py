@@ -22,7 +22,6 @@ from typing import Any
 from urllib.parse import urlsplit
 
 import aiohttp
-import async_timeout
 
 from .const import CALENDAR_PATH, MAX_CALENDAR_RANGE, MAX_RETRIES, RETRY_DELAY_BASE, TIMEOUT_SECONDS
 from .exceptions import (
@@ -41,9 +40,11 @@ _LOGGER = logging.getLogger(__name__)
 def normalise_url(value: str) -> str:
     """Return the site's base URL (``https://host``) from what the user typed.
 
-    Accepts a bare host name or any page URL on the site.
+    Accepts a bare host name or any page URL on the site. Only https is allowed, since
+    the token is sent with every request.
 
     Raises:
+        InsecureURLError: the value is an http:// address.
         ValueError: there's no host name in the value.
     """
     text = (value or "").strip()
@@ -54,9 +55,14 @@ def normalise_url(value: str) -> str:
     parts = urlsplit(text)
     if not parts.hostname or "." not in parts.hostname:
         raise ValueError("no host name")
-    scheme = parts.scheme if parts.scheme in ("http", "https") else "https"
+    if parts.scheme.lower() == "http":
+        raise InsecureURLError("http is not allowed")
     port = f":{parts.port}" if parts.port else ""
-    return f"{scheme}://{parts.hostname.lower()}{port}"
+    return f"https://{parts.hostname.lower()}{port}"
+
+
+class InsecureURLError(ValueError):
+    """The address is plain http, which would send the token unencrypted."""
 
 
 def token_claims(token: str) -> dict[str, Any]:
@@ -152,7 +158,7 @@ class SchoolboxAPIClient:
 
         for attempt in range(MAX_RETRIES):
             try:
-                async with async_timeout.timeout(TIMEOUT_SECONDS):
+                async with asyncio.timeout(TIMEOUT_SECONDS):
                     async with self._session.get(
                         url, params=params, headers=self._headers(), allow_redirects=False
                     ) as response:

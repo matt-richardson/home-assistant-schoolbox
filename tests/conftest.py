@@ -252,7 +252,7 @@ def mock_config_entry() -> ConfigEntry:
         },
         options={},
         entry_id="test-entry-id",
-        unique_id="school.example.edu.au",
+        unique_id="school.example.edu.au/test-student-123,test-student-456",
         source="user",
         discovery_keys=MappingProxyType({}),
     )

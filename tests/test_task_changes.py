@@ -8,9 +8,11 @@ import pytest
 from conftest import make_task
 
 from custom_components.schoolbox.task_changes import (
+    MISSING_GRACE,
     TaskChangeStore,
     apply_changes,
     clear_change,
+    earliest_active_change,
     effective_due,
     observe_schoolbox_dates,
     set_change,
@@ -81,12 +83,57 @@ def test_school_change_ends_note_only_change():
     assert task_record(state, CHILD, TASK)["ended"][-1]["ended_by"] == "school_changed"
 
 
-def test_missing_task_removed():
-    """Tasks no longer returned by Schoolbox (submitted or deleted) are dropped."""
+def test_missing_task_kept_through_grace_period():
+    """A task Schoolbox stops returning keeps its record (and dashboard date) for a while, then goes."""
     state = _observed(NOV[11])
     set_change(state, CHILD, TASK, schoolbox_due=NOV[11], new_due=NOV[18], reason=None, now=NOW)
-    assert observe_schoolbox_dates(state, CHILD, {}, NOW) is True
+
+    assert observe_schoolbox_dates(state, CHILD, {"other": NOV[11]}, NOW) is True
+    record = task_record(state, CHILD, TASK)
+    assert record["missing_since"] == NOW.date().isoformat()
+    assert record["active"]["new_due_date"] == NOV[18].isoformat()
+
+    later = NOW + MISSING_GRACE
+    assert observe_schoolbox_dates(state, CHILD, {"other": NOV[11]}, later) is False
+    assert task_record(state, CHILD, TASK) is not None
+
+    assert observe_schoolbox_dates(state, CHILD, {"other": NOV[11]}, later + timedelta(days=1)) is True
     assert task_record(state, CHILD, TASK) is None
+
+
+def test_missing_task_back_again():
+    """A task that comes back keeps its change, and is no longer marked missing."""
+    state = _observed(NOV[11])
+    set_change(state, CHILD, TASK, schoolbox_due=NOV[11], new_due=NOV[18], reason=None, now=NOW)
+    observe_schoolbox_dates(state, CHILD, {"other": NOV[11]}, NOW)
+    assert observe_schoolbox_dates(state, CHILD, {TASK: NOV[11], "other": NOV[11]}, NOW) is True
+    record = task_record(state, CHILD, TASK)
+    assert "missing_since" not in record
+    assert record["active"]["new_due_date"] == NOV[18].isoformat()
+
+
+def test_empty_response_marks_nothing_missing():
+    """No due work at all is more likely a short response than every task going: nothing changes."""
+    state = _observed(NOV[11])
+    set_change(state, CHILD, TASK, schoolbox_due=NOV[11], new_due=NOV[18], reason=None, now=NOW)
+    assert observe_schoolbox_dates(state, CHILD, {}, NOW + timedelta(days=60)) is False
+    assert "missing_since" not in task_record(state, CHILD, TASK)
+
+
+def test_earliest_active_change():
+    """The Schoolbox date of the earliest task with a dashboard date still current."""
+    state = {
+        CHILD: {
+            "a": {"last_schoolbox_due": "2026-10-01", "active": {"new_due_date": "2026-11-20"}},
+            "b": {"last_schoolbox_due": "2026-10-05", "active": {"new_due_date": "2026-11-01"}},
+            "c": {"last_schoolbox_due": "2026-09-01", "active": None},
+            "d": {"last_schoolbox_due": "2026-09-01", "active": {"new_due_date": None, "reason": "note"}},
+            "e": {"last_schoolbox_due": None, "active": {"new_due_date": "2026-12-01"}},
+        }
+    }
+    assert earliest_active_change(state, CHILD, date(2026, 11, 10)) == date(2026, 10, 1)
+    assert earliest_active_change(state, CHILD, date(2026, 12, 1)) is None
+    assert earliest_active_change(state, "nobody", date(2026, 11, 10)) is None
 
 
 def test_other_children_untouched():
@@ -222,6 +269,19 @@ async def test_store_load_empty():
         changes = TaskChangeStore(MagicMock(), "entry-1")
     await changes.async_load()
     assert changes.state == {}
+
+
+@pytest.mark.asyncio
+async def test_store_forgets_removed_students():
+    """Students taken out of the entry have their changes dropped."""
+    store = MagicMock()
+    store.async_load = AsyncMock(return_value={"tasks": {"4021": {"t": {}}, "1002": {"t": {}}}})
+    with patch("custom_components.schoolbox.task_changes.Store", return_value=store):
+        changes = TaskChangeStore(MagicMock(), "entry-1")
+    await changes.async_load()
+    assert changes.forget_students_except(["4021"]) is True
+    assert set(changes.state) == {"4021"}
+    assert changes.forget_students_except(["4021"]) is False
 
 
 @pytest.mark.asyncio
