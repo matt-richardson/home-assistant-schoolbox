@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Connect to Schoolbox",
-        "description": "Enter your school's Schoolbox address, a Schoolbox API token, and the students to show.\n\nTo make a token, log in to Schoolbox in a browser, open the developer console on any Schoolbox page and run the snippet in the [setup instructions]({help_url}). It creates a read-only calendar token (scope `{scope}`) that lasts a year.\n\nStudents are Schoolbox user IDs, separated by commas. The ID is the number at the end of a student's profile address. You can add a name after an equals sign, e.g. `4021=Alex`; otherwise the name comes from Schoolbox.",
+        "description": "Enter your school's Schoolbox address, a Schoolbox API token, and the students to show.\n\nTo make a token, log in to Schoolbox in a browser, open the developer console on any Schoolbox page and run the snippet in the [setup instructions]({help_url}). It creates a read-only calendar token (scope `{scope}`) that lasts a year.\n\nStudents are Schoolbox user IDs, separated by commas. If you paste the snippet's whole JSON response and leave this empty, the token's own account is used (right for a student's own token). The ID is the number at the end of a student's profile address. You can add a name after an equals sign, e.g. `4021=Alex`; otherwise the name comes from Schoolbox.",
         "data": {
           "url": "Schoolbox address",
           "token": "API token",
@@ -12,8 +12,8 @@
         },
         "data_description": {
           "url": "For example school.example.edu.au",
-          "token": "A JWT, starting eyJ",
-          "student_ids": "For example 4021, or 4021=Alex, 1002=Sam",
+          "token": "The token (starting eyJ), or the whole JSON response the snippet prints",
+          "student_ids": "For example 4021, or 4021=Alex, 1002=Sam. Leave empty to use the token's own account (needs the whole JSON response).",
           "school_name": "Optional. Used to name the device; the address is used otherwise."
         }
       },
@@ -35,8 +35,8 @@
     },
     "error": {
       "invalid_url": "That isn't a web address. Enter your school's Schoolbox address, e.g. school.example.edu.au.",
-      "invalid_token_format": "That doesn't look like a Schoolbox token. Paste just the token: one line starting eyJ with two dots in it.",
-      "invalid_student_ids": "Enter student IDs as numbers separated by commas, each optionally followed by =name.",
+      "invalid_token_format": "That doesn't look like a Schoolbox token. Paste the token (one line starting eyJ with two dots in it), or the whole JSON response with it in its \"token\" field.",
+      "invalid_student_ids": "Enter student IDs as numbers separated by commas, each optionally followed by =name. To leave this empty, paste the whole JSON response so the token's account can be used.",
       "invalid_auth": "Schoolbox rejected the token. It may have expired or been revoked, or been copied incompletely.",
       "student_not_accessible": "The token can't see the calendar of student {student_id}. Check the ID, and that the token's account can see that student and has the calendar scope.",
       "cannot_connect": "Couldn't connect to Schoolbox. Check the address and your internet connection.",

@@ -8,6 +8,7 @@ reauthentication; reconfiguring changes the token or the students.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 from datetime import timedelta
@@ -72,6 +73,42 @@ def parse_students(value: str) -> list[dict[str, str]]:
     return result
 
 
+def _pasted_json(value: Any) -> dict[str, Any]:
+    """The pasted value as a JSON object, or {} if it isn't one."""
+    text = str(value or "").strip()
+    if not text.startswith("{"):
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def token_user_id(value: Any) -> str | None:
+    """The Schoolbox user ID in a pasted token response ("user"."id"), or None."""
+    user = _pasted_json(value).get("user")
+    user_id = user.get("id") if isinstance(user, dict) else None
+    if isinstance(user_id, bool) or not isinstance(user_id, (int, str)) or not str(user_id).strip().isdigit():
+        return None
+    return str(user_id).strip()
+
+
+def extract_token(value: Any) -> str:
+    """Return the JWT from what was pasted: the token itself, "Bearer <token>", or Schoolbox's JSON response.
+
+    Schoolbox answers a token request with JSON holding the JWT in its "token" field, so
+    the whole response can be pasted. Anything else is returned as it is, for the JWT check.
+    """
+    text = str(value or "").strip()
+    if text.startswith("{"):
+        found = _pasted_json(text).get("token")
+        return found.strip() if isinstance(found, str) else text
+    if text.lower().startswith("bearer "):
+        return text[7:].strip()
+    return text
+
+
 def format_students(items: list[dict[str, str]]) -> str:
     """Format students for the form, the inverse of parse_students."""
     return ", ".join(f"{s['id']}={s['name']}" if s.get("name") else s["id"] for s in items)
@@ -86,7 +123,7 @@ def _user_schema(defaults: dict[str, Any]) -> probatio.Schema:
         {
             probatio.Required(CONF_URL, default=defaults.get(CONF_URL, "")): str,
             probatio.Required(CONF_TOKEN, default=defaults.get(CONF_TOKEN, "")): _token_selector(),
-            probatio.Required(CONF_STUDENT_IDS, default=defaults.get(CONF_STUDENT_IDS, "")): str,
+            probatio.Optional(CONF_STUDENT_IDS, default=defaults.get(CONF_STUDENT_IDS, "")): str,
             probatio.Optional(CONF_SCHOOL_NAME, default=defaults.get(CONF_SCHOOL_NAME, "")): str,
         }
     )
@@ -162,12 +199,14 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
             url = normalise_url(url_text)
         except ValueError as err:
             raise _CheckFailed("invalid_url") from err
-        token = str(token_text).strip()
-        if token.lower().startswith("bearer "):
-            token = token[7:].strip()
+        token = extract_token(token_text)
         if not looks_like_jwt(token):
             raise _CheckFailed("invalid_token_format")
         if isinstance(wanted, str):
+            user_id = token_user_id(token_text)
+            if not wanted.strip() and user_id:
+                # A student's own token: the account it belongs to is the student
+                wanted = user_id
             try:
                 wanted = parse_students(wanted)
             except ValueError as err:
@@ -200,7 +239,11 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         placeholders = {"scope": CALENDAR_SCOPE, "help_url": TOKEN_HELP_URL, "student_id": "", "status_code": ""}
         if user_input is not None:
             checked = await self._run_checks(
-                user_input[CONF_URL], user_input[CONF_TOKEN], user_input[CONF_STUDENT_IDS], errors, placeholders
+                user_input[CONF_URL],
+                user_input[CONF_TOKEN],
+                user_input.get(CONF_STUDENT_IDS, ""),
+                errors,
+                placeholders,
             )
             if checked is not None:
                 url, token, found = checked
@@ -253,7 +296,11 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         placeholders = {"scope": CALENDAR_SCOPE, "help_url": TOKEN_HELP_URL, "student_id": "", "status_code": ""}
         if user_input is not None:
             checked = await self._run_checks(
-                entry.data[CONF_URL], user_input[CONF_TOKEN], user_input[CONF_STUDENT_IDS], errors, placeholders
+                entry.data[CONF_URL],
+                user_input[CONF_TOKEN],
+                user_input.get(CONF_STUDENT_IDS, ""),
+                errors,
+                placeholders,
             )
             if checked is not None:
                 _url, token, found = checked
@@ -262,7 +309,7 @@ class SchoolboxConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):  # type: ig
         schema = probatio.Schema(
             {
                 probatio.Required(CONF_TOKEN): _token_selector(),
-                probatio.Required(CONF_STUDENT_IDS): str,
+                probatio.Optional(CONF_STUDENT_IDS): str,
             }
         )
         return self.async_show_form(

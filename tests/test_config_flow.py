@@ -1,5 +1,6 @@
 """Test the Schoolbox config flow: setup, reauthentication, reconfiguration and options."""
 
+import json
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -8,7 +9,7 @@ from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
-from custom_components.schoolbox.config_flow import format_students, parse_students
+from custom_components.schoolbox.config_flow import extract_token, format_students, parse_students, token_user_id
 from custom_components.schoolbox.const import DOMAIN
 from custom_components.schoolbox.exceptions import (
     SchoolboxAuthenticationError,
@@ -68,6 +69,36 @@ def test_parse_students():
             parse_students(bad)
 
 
+def test_extract_token():
+    """The token can be pasted bare, after "Bearer", or as Schoolbox's JSON response."""
+    assert extract_token(f"  {TEST_TOKEN}\n") == TEST_TOKEN
+    assert extract_token(f"Bearer {TEST_TOKEN}") == TEST_TOKEN
+    response = json.dumps({"id": 12, "name": "home-assistant", "token": f" {TEST_TOKEN} ", "scopes": []})
+    assert extract_token(response) == TEST_TOKEN
+    # JSON without a usable token, or that isn't JSON, is passed on for the format check to reject
+    assert extract_token('{"id": 12}') == '{"id": 12}'
+    assert extract_token('{"token": 5}') == '{"token": 5}'
+    assert extract_token("{not json") == "{not json"
+    assert extract_token(None) == ""
+
+
+def test_token_user_id():
+    """The user ID comes from "user"."id" in the pasted JSON response, if there is one."""
+    assert token_user_id(json.dumps({"token": TEST_TOKEN, "user": {"id": 4021}})) == "4021"
+    assert token_user_id(json.dumps({"user": {"id": " 4021 "}})) == "4021"
+    for value in (
+        TEST_TOKEN,
+        "{not json",
+        "[1]",
+        json.dumps({"token": TEST_TOKEN}),
+        json.dumps({"user": 4021}),
+        json.dumps({"user": {"id": None}}),
+        json.dumps({"user": {"id": True}}),
+        json.dumps({"user": {"id": "alex"}}),
+    ):
+        assert token_user_id(value) is None
+
+
 def test_format_students_round_trips():
     students = [{"id": "4021", "name": "Alex"}, {"id": "1002", "name": ""}]
     assert format_students(students) == "4021=Alex, 1002"
@@ -99,6 +130,49 @@ async def test_user_flow_creates_entry(
 
 
 @pytest.mark.asyncio
+async def test_user_flow_accepts_json_response(
+    hass: HomeAssistant, mock_setup_entry
+) -> None:  # pylint: disable=unused-argument
+    """Pasting Schoolbox's whole token response saves just the JWT."""
+    pasted = json.dumps({"token": TEST_TOKEN, "name": "home-assistant"}, indent=2)
+    result, _ = await _submit(hass, _form(token=pasted))
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"]["token"] == TEST_TOKEN
+
+
+@pytest.mark.asyncio
+async def test_user_flow_defaults_to_tokens_user(
+    hass: HomeAssistant, mock_setup_entry
+) -> None:  # pylint: disable=unused-argument
+    """With no student IDs, the user in the pasted JSON response is the student."""
+    pasted = json.dumps({"token": TEST_TOKEN, "user": {"id": 4021}})
+    result, get_events = await _submit(
+        hass, _form(token=pasted, student_ids=""), events=[sb_event(1, attendee=(4021, "Alex Example"))]
+    )
+    assert result["type"] == FlowResultType.CREATE_ENTRY
+    assert result["data"]["token"] == TEST_TOKEN
+    assert result["data"]["students"] == [{"id": "4021", "name": "Alex"}]
+    assert get_events.await_args.args[0] == "4021"
+
+
+@pytest.mark.asyncio
+async def test_user_flow_given_ids_win_over_tokens_user(
+    hass: HomeAssistant, mock_setup_entry
+) -> None:  # pylint: disable=unused-argument
+    """Student IDs given in the form are used, not the token's user (e.g. a parent listing children)."""
+    pasted = json.dumps({"token": TEST_TOKEN, "user": {"id": 9}})
+    result, _ = await _submit(hass, _form(token=pasted, student_ids="4021, 1002"))
+    assert [s["id"] for s in result["data"]["students"]] == ["4021", "1002"]
+
+
+@pytest.mark.asyncio
+async def test_user_flow_no_ids_and_bare_token(hass: HomeAssistant) -> None:
+    """With a bare token there's no user to fall back on, so the IDs are needed."""
+    result, _ = await _submit(hass, _form(student_ids=""))
+    assert result["errors"] == {"base": "invalid_student_ids"}
+
+
+@pytest.mark.asyncio
 async def test_user_flow_names(hass: HomeAssistant, mock_setup_entry) -> None:  # pylint: disable=unused-argument
     """Names given in the form win; a student with no name from Schoolbox keeps an empty one.
 
@@ -119,6 +193,7 @@ async def test_user_flow_names(hass: HomeAssistant, mock_setup_entry) -> None:  
     [
         (_form(url="not a url"), "invalid_url"),
         (_form(token="paste-here"), "invalid_token_format"),
+        (_form(token='{"id": 12}'), "invalid_token_format"),
         (_form(student_ids="Alex"), "invalid_student_ids"),
     ],
 )

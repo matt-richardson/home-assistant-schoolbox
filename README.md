@@ -51,10 +51,10 @@ Schoolbox lets a logged-in user create personal API tokens. The integration only
 3. Paste this and press Enter:
 
    ```js
-   fetch('/user/token', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: 'home-assistant', expiryInterval: 12, scopes: ['https://schoolbox.education/scope/calendar:readonly']})}).then(r => r.json()).then(j => console.log(j.token ?? j))
+   fetch('/user/token', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({name: 'home-assistant', expiryInterval: 12, scopes: ['https://schoolbox.education/scope/calendar:readonly']})}).then(r => r.json()).then(j => console.log(JSON.stringify(j)))
    ```
 
-4. It prints the token: one long line starting `eyJ`. Copy it into the setup form.
+4. It prints Schoolbox's response: JSON with the token (a long string starting `eyJ`) in its `token` field and your account in `user`. Copy the whole response into the setup form's token field; the integration takes the token from it. Pasting just the token works too.
 
 Treat the token like a password: anyone with it can read the calendar. It lasts 12 months (the most Schoolbox allows). Home Assistant raises a repair issue 30 days before it expires; make a new one the same way and enter it by reconfiguring the integration. If Schoolbox rejects the token sooner (e.g. it was revoked), Home Assistant asks for a new one.
 
@@ -65,6 +65,8 @@ Some schools turn API tokens off. If the snippet prints an error instead of a to
 Students are their Schoolbox user IDs, separated by commas. A student's ID is the number at the end of their profile page's address in Schoolbox.
 
 You can give each a name after an equals sign, e.g. `4021=Alex, 1002=Sam`. Otherwise the name comes from Schoolbox.
+
+If you paste the snippet's whole JSON response as the token, you can leave the student IDs empty: the integration uses the account the token belongs to (its `user.id`). That's right for a student's own token; with a parent's token, list the children's IDs.
 
 A student's own token can only see their own calendar. A parent account's token can see each of their children's, so with a parent token you can list all your children in one entry. To add a student later (e.g. once the school issues a parent account), reconfigure the integration.
 
