@@ -1,0 +1,354 @@
+"""Data update coordinator for the Schoolbox integration."""
+
+from __future__ import annotations
+
+import dataclasses
+import logging
+from datetime import datetime, timedelta, timezone
+from typing import Any
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from . import dates
+from .api import SchoolboxAPIClient, token_expiry
+from .const import (
+    DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TASK_LOOKAHEAD_DAYS,
+    DOMAIN,
+    EVENTS_DAYS_AHEAD,
+    EVENTS_DAYS_BEHIND,
+    TIMETABLE_DAYS_AHEAD,
+    TOKEN_EXPIRY_WARNING_DAYS,
+)
+from .exceptions import (
+    SchoolboxAuthenticationError,
+    SchoolboxConnectionError,
+    SchoolboxDataError,
+    SchoolboxPermissionError,
+    SchoolboxRateLimitError,
+    SchoolboxTokenExpiredError,
+    SchoolboxUnexpectedResponseError,
+)
+from .models import Lesson, SchoolboxData, SchoolEvent, StudentData, Task, is_due_work
+from .task_changes import TaskChangeStore, apply_changes
+
+_LOGGER = logging.getLogger(__name__)
+
+ISSUE_TOKEN_EXPIRING = "token_expiring"
+ISSUE_STUDENT_NOT_ACCESSIBLE = "student_not_accessible"
+_ISSUES = (
+    "connection_error",
+    "authentication_error",
+    "rate_limit_error",
+    "data_error",
+    "unexpected_error",
+    ISSUE_STUDENT_NOT_ACCESSIBLE,
+)
+
+
+class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylint: disable=too-many-instance-attributes
+    """Fetches every student's lessons, due work and school events from Schoolbox."""
+
+    # Declared so type checkers without Home Assistant's types know it (the rebuild assigns it directly)
+    data: SchoolboxData
+
+    def __init__(  # pylint: disable=too-many-arguments
+        self,
+        hass: HomeAssistant,
+        api: SchoolboxAPIClient,
+        *,
+        student_ids: list[str],
+        student_names: dict[str, str] | None = None,
+        task_lookahead_days: float = DEFAULT_TASK_LOOKAHEAD_DAYS,
+        change_store: TaskChangeStore | None = None,
+        token: str | None = None,
+    ) -> None:
+        """Initialize the coordinator."""
+        super().__init__(hass, _LOGGER, name=DOMAIN, update_interval=DEFAULT_SCAN_INTERVAL)
+        self.api = api
+        self.student_ids = list(student_ids)
+        self.student_names = dict(student_names or {})
+        self.task_lookahead_days = task_lookahead_days
+        self.change_store = change_store
+        self.token_expires = token_expiry(token) if token else None
+        # Names Schoolbox gave for each student (from event attendance), used when setup gave none
+        self._detected_names: dict[str, str] = {}
+        # Raw Schoolbox data from the last successful fetch, per student, so dashboard
+        # changes can be re-applied without calling Schoolbox again
+        self._last_raw: dict[str, dict[str, Any]] = {}
+
+        # Failure tracking for the issue registry
+        self.consecutive_failures = 0
+        self.consecutive_data_errors = 0
+
+        self.statistics: dict[str, Any] = {
+            "total_updates": 0,
+            "successful_updates": 0,
+            "failed_updates": 0,
+            "last_update_time": None,
+            "last_success_time": None,
+            "last_failure_time": None,
+            "error_counts": {},
+        }
+
+    async def _async_update_data(self) -> SchoolboxData:  # pylint: disable=too-many-statements
+        """Fetch data from Schoolbox."""
+        update_time = datetime.now(timezone.utc).isoformat()
+        self.statistics["total_updates"] += 1
+        self.statistics["last_update_time"] = update_time
+        self._check_token_expiry()
+
+        try:
+            now = dates.get_offset_time()
+            raw_by_student = {}
+            for student_id in self.student_ids:
+                raw_by_student[student_id] = await self._fetch_student_raw(student_id, now)
+            # Every student is fetched before any is built, so a failure part way through
+            # leaves the stored dashboard changes and the last fetch exactly as they were
+            students = {sid: self._build_student_data(sid, raw, now) for sid, raw in raw_by_student.items()}
+            self._last_raw = raw_by_student
+
+            _LOGGER.debug(
+                "Updated Schoolbox data for %d students: %d lessons, %d tasks, %d events",
+                len(students),
+                sum(len(s.lessons) for s in students.values()),
+                sum(len(s.tasks) for s in students.values()),
+                sum(len(s.events) for s in students.values()),
+            )
+            self._handle_update_success(update_time)
+            return SchoolboxData(students=students, last_updated=now, token_expires=self.token_expires)
+
+        except SchoolboxTokenExpiredError as err:
+            self._track_failure("SchoolboxTokenExpiredError")
+            _LOGGER.warning("The Schoolbox token has expired; a new one is needed")
+            self._create_issue("authentication_error", "authentication_error", severity=ir.IssueSeverity.ERROR)
+            raise ConfigEntryAuthFailed("Token expired") from err
+        except SchoolboxAuthenticationError as err:
+            self._track_failure("SchoolboxAuthenticationError")
+            _LOGGER.error("Schoolbox rejected the token: %s", err)
+            self._create_issue("authentication_error", "authentication_error", severity=ir.IssueSeverity.ERROR)
+            raise ConfigEntryAuthFailed(f"Authentication error: {err}") from err
+        except _StudentNotAccessible as err:
+            self._track_failure("SchoolboxPermissionError")
+            _LOGGER.error("The token can't see student %s's calendar: %s", err.student_id, err)
+            self._create_issue(
+                ISSUE_STUDENT_NOT_ACCESSIBLE,
+                ISSUE_STUDENT_NOT_ACCESSIBLE,
+                severity=ir.IssueSeverity.ERROR,
+                translation_placeholders={"student_id": err.student_id, "error_message": str(err)},
+            )
+            raise UpdateFailed(f"No access to student {err.student_id}: {err}") from err
+        except SchoolboxConnectionError as err:
+            self._track_failure("SchoolboxConnectionError")
+            self.consecutive_failures += 1
+            _LOGGER.warning(
+                "Connection error while updating Schoolbox data: %s (failure %d)", err, self.consecutive_failures
+            )
+            if self.consecutive_failures >= 3:
+                self._create_issue(
+                    "connection_error",
+                    "connection_error",
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_placeholders={"consecutive_failures": str(self.consecutive_failures)},
+                )
+            raise UpdateFailed(f"Connection error: {err}") from err
+        except SchoolboxRateLimitError as err:
+            self._track_failure("SchoolboxRateLimitError")
+            _LOGGER.warning("Rate limit error while updating Schoolbox data: %s", err)
+            self._create_issue(
+                "rate_limit_error",
+                "rate_limit_error",
+                severity=ir.IssueSeverity.WARNING,
+                translation_placeholders={"update_interval": str(int(DEFAULT_SCAN_INTERVAL.total_seconds() / 60))},
+            )
+            raise UpdateFailed("Rate limit exceeded") from err
+        except (SchoolboxDataError, SchoolboxUnexpectedResponseError) as err:
+            self._track_failure(type(err).__name__)
+            self.consecutive_data_errors += 1
+            _LOGGER.error("Data processing error: %s (error %d)", err, self.consecutive_data_errors)
+            if self.consecutive_data_errors >= 2:
+                self._create_issue(
+                    "data_error",
+                    "data_error",
+                    severity=ir.IssueSeverity.WARNING,
+                    translation_placeholders={"error_message": str(err)},
+                )
+            raise UpdateFailed(f"Data processing error: {err}") from err
+        except Exception as err:
+            self._track_failure("UnexpectedError")
+            self.consecutive_failures += 1
+            _LOGGER.exception("Unexpected error updating Schoolbox data (failure %d)", self.consecutive_failures)
+            if self.consecutive_failures >= 2:
+                self._create_issue(
+                    "unexpected_error",
+                    "unexpected_error",
+                    severity=ir.IssueSeverity.ERROR,
+                    translation_placeholders={"error_message": str(err)},
+                )
+            raise UpdateFailed(f"Unexpected error: {err}") from err
+
+    async def _fetch_student_raw(self, student_id: str, now: datetime) -> dict[str, Any]:
+        """Fetch one student's raw timetable and events."""
+        today_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        try:
+            timetable = await self.api.get_timetable(
+                student_id, today_start, today_start + timedelta(days=TIMETABLE_DAYS_AHEAD)
+            )
+            events = await self.api.get_events(
+                student_id,
+                today_start - timedelta(days=EVENTS_DAYS_BEHIND),
+                today_start + timedelta(days=EVENTS_DAYS_AHEAD),
+            )
+        except SchoolboxPermissionError as err:
+            raise _StudentNotAccessible(student_id, str(err)) from err
+        return {"timetable": timetable, "events": events}
+
+    def _build_student_data(self, student_id: str, raw: dict[str, Any], now: datetime) -> StudentData:
+        """Build a student's data from raw Schoolbox data, applying dashboard due date changes.
+
+        The raw data is left unchanged, so it can be rebuilt from again.
+        """
+        tasks: list[Task] = []
+        events: list[SchoolEvent] = []
+        for event in raw["events"]:
+            try:
+                if is_due_work(event):
+                    tasks.append(Task.from_schoolbox(event))
+                else:
+                    events.append(SchoolEvent.from_schoolbox(event))
+            except (ValueError, KeyError, TypeError, AttributeError) as err:
+                _LOGGER.warning("Skipping a Schoolbox event that couldn't be read: %s", err)
+        self._remember_name(student_id, raw["events"])
+        return StudentData(
+            id=student_id,
+            name=self.student_name(student_id),
+            tasks=tuple(apply_changes(self.change_store, student_id, _unique_tasks(tasks), now)),
+            lessons=self._build_lessons(raw["timetable"]),
+            today=now.date(),
+            lookahead_days=self.task_lookahead_days,
+            events=tuple(sorted(events, key=_event_sort_key)),
+        )
+
+    @staticmethod
+    def _build_lessons(events: list[dict[str, Any]]) -> tuple[Lesson, ...]:
+        """Build lessons from timetable events, skipping all-day markers and unreadable ones, sorted by start."""
+        lessons = []
+        for event in events:
+            if event.get("allDay"):
+                continue
+            try:
+                lessons.append(Lesson.from_schoolbox(event))
+            except (ValueError, KeyError, TypeError, AttributeError) as err:
+                _LOGGER.warning("Skipping a timetable event that couldn't be read: %s", err)
+        return tuple(sorted(lessons, key=lambda lesson: lesson.start))
+
+    def student_name(self, student_id: str) -> str:
+        """The name to show for a student: the one given at setup, else Schoolbox's, else the ID."""
+        return self.student_names.get(student_id) or self._detected_names.get(student_id) or f"Student {student_id}"
+
+    def _remember_name(self, student_id: str, events: list[dict[str, Any]]) -> None:
+        """Note the student's first name from Schoolbox's attendance details on their events."""
+        for event in events:
+            data = event.get("data")
+            attendance = data.get("attendance") if isinstance(data, dict) else None
+            if not isinstance(attendance, dict) or str(attendance.get("userId")) != str(student_id):
+                continue
+            name = str(attendance.get("userName") or "").strip()
+            if name:
+                self._detected_names[student_id] = name.split()[0]
+                return
+
+    async def async_rebuild_from_last_fetch(self) -> None:
+        """Re-apply dashboard changes to the last fetched data and push it out, without calling Schoolbox."""
+        if not self.data or not self._last_raw:
+            return
+        now = dates.get_offset_time()
+        students = {sid: self._build_student_data(sid, raw, now) for sid, raw in self._last_raw.items()}
+        # Update the entities without async_set_updated_data, which would reschedule the next
+        # Schoolbox poll (so every save would push it back) and, during an outage, mark the
+        # stale data as a successful update
+        self.data = dataclasses.replace(self.data, students=students)
+        self.async_update_listeners()
+
+    def _check_token_expiry(self) -> None:
+        """Raise a repair issue when the token expires within the warning period."""
+        if self.token_expires is None:
+            return
+        remaining = self.token_expires - datetime.now(timezone.utc)
+        if remaining <= timedelta(days=TOKEN_EXPIRY_WARNING_DAYS):
+            self._create_issue(
+                ISSUE_TOKEN_EXPIRING,
+                ISSUE_TOKEN_EXPIRING,
+                severity=ir.IssueSeverity.WARNING,
+                translation_placeholders={
+                    "expires": self.token_expires.date().isoformat(),
+                    "days": str(max(0, remaining.days)),
+                },
+            )
+        else:
+            self._dismiss_issue(ISSUE_TOKEN_EXPIRING)
+
+    def _create_issue(
+        self,
+        issue_id: str,
+        translation_key: str,
+        severity: ir.IssueSeverity = ir.IssueSeverity.ERROR,
+        translation_placeholders: dict[str, str] | None = None,
+    ) -> None:
+        """Create or update an issue in the issue registry."""
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            issue_id,
+            is_fixable=False,
+            severity=severity,
+            translation_key=translation_key,
+            translation_placeholders=translation_placeholders or {},
+        )
+
+    def _dismiss_issue(self, issue_id: str) -> None:
+        """Dismiss an issue from the issue registry."""
+        ir.async_delete_issue(self.hass, DOMAIN, issue_id)
+
+    def _handle_update_success(self, update_time: str) -> None:
+        """Reset failure counters and dismiss issues after a successful update."""
+        self.consecutive_failures = 0
+        self.consecutive_data_errors = 0
+        self.statistics["successful_updates"] += 1
+        self.statistics["last_success_time"] = update_time
+        for issue_id in _ISSUES:
+            self._dismiss_issue(issue_id)
+
+    def _track_failure(self, error_type: str) -> None:
+        """Track update failure statistics."""
+        self.statistics["failed_updates"] += 1
+        self.statistics["last_failure_time"] = datetime.now(timezone.utc).isoformat()
+        counts = self.statistics["error_counts"]
+        counts[error_type] = counts.get(error_type, 0) + 1
+
+
+class _StudentNotAccessible(Exception):
+    """The token can't see a student's calendar."""
+
+    def __init__(self, student_id: str, message: str) -> None:
+        super().__init__(message)
+        self.student_id = student_id
+
+
+def _unique_tasks(tasks: list[Task]) -> list[Task]:
+    """Drop repeated due work (the same task can appear once per class it was set for)."""
+    seen: set[str] = set()
+    unique = []
+    for task in tasks:
+        if task.id not in seen:
+            seen.add(task.id)
+            unique.append(task)
+    return unique
+
+
+def _event_sort_key(event: SchoolEvent) -> tuple[str, str]:
+    start = event.start.isoformat() if isinstance(event.start, datetime) else f"{event.start.isoformat()}T00:00"
+    return (start[:16], event.title)

@@ -1,0 +1,142 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to Schoolbox",
+        "description": "Enter your school's Schoolbox address, a Schoolbox API token, and the students to show.\n\nTo make a token, log in to Schoolbox in a browser, open the developer console on any Schoolbox page and run the snippet in the [setup instructions]({help_url}). It creates a read-only calendar token (scope `{scope}`) that lasts a year.\n\nStudents are Schoolbox user IDs, separated by commas. The ID is the number at the end of a student's profile address. You can add a name after an equals sign, e.g. `4021=Alex`; otherwise the name comes from Schoolbox.",
+        "data": {
+          "url": "Schoolbox address",
+          "token": "API token",
+          "student_ids": "Student IDs",
+          "school_name": "School name"
+        },
+        "data_description": {
+          "url": "For example school.example.edu.au",
+          "token": "A JWT, starting eyJ",
+          "student_ids": "For example 4021, or 4021=Alex, 1002=Sam",
+          "school_name": "Optional. Used to name the device; the address is used otherwise."
+        }
+      },
+      "reauth_confirm": {
+        "title": "New Schoolbox token",
+        "description": "Schoolbox no longer accepts the token for {url}: it has expired or was revoked. Enter a new one.\n\nTo make a token, log in to Schoolbox in a browser, open the developer console on any Schoolbox page and run the snippet in the [setup instructions]({help_url}). It creates a read-only calendar token (scope `{scope}`) that lasts a year.",
+        "data": {
+          "token": "API token"
+        }
+      },
+      "reconfigure": {
+        "title": "Change Schoolbox token or students",
+        "description": "Change the token or the students shown for {url}.\n\nTo make a token, log in to Schoolbox in a browser, open the developer console on any Schoolbox page and run the snippet in the [setup instructions]({help_url}). It creates a read-only calendar token (scope `{scope}`) that lasts a year.\n\nStudents are Schoolbox user IDs separated by commas, each with an optional name, e.g. `4021=Alex, 1002=Sam`.",
+        "data": {
+          "token": "API token",
+          "student_ids": "Student IDs"
+        }
+      }
+    },
+    "error": {
+      "invalid_url": "That isn't a web address. Enter your school's Schoolbox address, e.g. school.example.edu.au.",
+      "invalid_token_format": "That doesn't look like a Schoolbox token. Paste just the token: one line starting eyJ with two dots in it.",
+      "invalid_student_ids": "Enter student IDs as numbers separated by commas, each optionally followed by =name.",
+      "invalid_auth": "Schoolbox rejected the token. It may have expired or been revoked, or been copied incompletely.",
+      "student_not_accessible": "The token can't see the calendar of student {student_id}. Check the ID, and that the token's account can see that student and has the calendar scope.",
+      "cannot_connect": "Couldn't connect to Schoolbox. Check the address and your internet connection.",
+      "unexpected_response": "Schoolbox returned an unexpected response (HTTP {status_code}). Please try again later.",
+      "unknown": "An unexpected error occurred. Please try again."
+    },
+    "abort": {
+      "already_configured": "This Schoolbox site is already set up. To add students, reconfigure the existing entry.",
+      "already_in_progress": "Setup of this Schoolbox site is already in progress.",
+      "reauth_successful": "The new token works. Schoolbox is updating again.",
+      "reconfigure_successful": "Schoolbox has been updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Schoolbox options",
+        "data": {
+          "task_lookahead_days": "Task lookahead days",
+          "show_class_times": "Show class times"
+        },
+        "data_description": {
+          "task_lookahead_days": "Number of days ahead to look for upcoming tasks (1-30 days)",
+          "show_class_times": "Show class start/end times as prefix (e.g., '8.45-9.45: English')"
+        }
+      }
+    }
+  },
+  "issues": {
+    "authentication_error": {
+      "title": "Schoolbox token rejected",
+      "description": "Schoolbox no longer accepts the API token: it has expired or was revoked. Open the Schoolbox integration and enter a new token."
+    },
+    "connection_error": {
+      "title": "Connection Error",
+      "description": "Failed to connect to Schoolbox after {consecutive_failures} attempts. Check your network connection and Schoolbox server status."
+    },
+    "rate_limit_error": {
+      "title": "Rate Limit Exceeded",
+      "description": "Too many requests to Schoolbox API. Consider increasing the update interval to {update_interval} minutes or higher."
+    },
+    "data_error": {
+      "title": "Data Processing Error",
+      "description": "Error processing data from Schoolbox: {error_message}. This may mean the school's Schoolbox has changed how it sends data."
+    },
+    "unexpected_error": {
+      "title": "Unexpected Error",
+      "description": "An unexpected error occurred while updating Schoolbox data: {error_message}. Please check the logs for more details."
+    },
+    "token_expiring": {
+      "title": "Schoolbox token expires soon",
+      "description": "The Schoolbox API token expires on {expires} ({days} days). Create a new one and enter it by reconfiguring the Schoolbox integration, so updates don't stop."
+    },
+    "student_not_accessible": {
+      "title": "Schoolbox can't show a student",
+      "description": "The token can't see the calendar of student {student_id} ({error_message}). Reconfigure the Schoolbox integration to fix the student ID or use a token that can see them."
+    }
+  },
+  "services": {
+    "set_task_due_date": {
+      "name": "Set task due date",
+      "description": "Change a task's due date on the dashboard, or add a note, with an optional reason. Schoolbox itself is not changed.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "The Schoolbox due work ID."
+        },
+        "due_date": {
+          "name": "New due date",
+          "description": "Leave empty to add a note without changing the date."
+        },
+        "reason": {
+          "name": "Reason",
+          "description": "Why the date changed, e.g. \"Doing it in class today\"."
+        }
+      }
+    },
+    "clear_task_due_date": {
+      "name": "Undo task due date change",
+      "description": "Undo a dashboard due date change or note. The change stays in the task's history.",
+      "fields": {
+        "task_id": {
+          "name": "Task ID",
+          "description": "The Schoolbox due work ID."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "entity_not_found": {
+      "message": "{entity_id} is not a Schoolbox tasks list."
+    },
+    "task_not_found": {
+      "message": "Task {task_id} is not one of this student's tasks."
+    },
+    "nothing_to_change": {
+      "message": "Give a new due date or a reason."
+    },
+    "no_change": {
+      "message": "This task has no due date change to undo."
+    }
+  }
+}

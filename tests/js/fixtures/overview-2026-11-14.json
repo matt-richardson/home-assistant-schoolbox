@@ -1,0 +1,416 @@
+{
+  "today": "2026-11-14",
+  "lookahead_days": 7,
+  "tasks": [
+    {
+      "id": "69041",
+      "title": "Discovery: Project Round 2",
+      "subject": "Discovery",
+      "work_type": null,
+      "setter": "Mr Okafor",
+      "due": "2026-11-09",
+      "schoolbox_due": "2026-11-09",
+      "bucket": "overdue",
+      "change": null,
+      "school_change": null,
+      "history": [
+        {
+          "at": "2026-10-26T09:00:00+11:00",
+          "kind": "set",
+          "text_fields": {
+            "setter": "Mr Okafor",
+            "due": "2026-11-09"
+          }
+        }
+      ]
+    },
+    {
+      "id": "69045",
+      "title": "Discovery: Research Project",
+      "subject": "Discovery",
+      "work_type": null,
+      "setter": "Dr Patel",
+      "due": "2026-11-12",
+      "schoolbox_due": "2026-11-12",
+      "bucket": "overdue",
+      "change": {
+        "kind": "note",
+        "new_due_date": null,
+        "reason": "Doing it in class today",
+        "from": "2026-11-12",
+        "changed_at": "2026-11-13T16:05:00+11:00",
+        "confirmed": false
+      },
+      "school_change": null,
+      "history": [
+        {
+          "at": "2026-11-13T16:05:00+11:00",
+          "kind": "note",
+          "text_fields": {
+            "new_due_date": null,
+            "from": "2026-11-12",
+            "reason": "Doing it in class today"
+          }
+        },
+        {
+          "at": "2026-10-29T09:00:00+11:00",
+          "kind": "set",
+          "text_fields": {
+            "setter": "Dr Patel",
+            "due": "2026-11-12"
+          }
+        }
+      ]
+    },
+    {
+      "id": "69040",
+      "title": "Design Challenge: Model Car",
+      "subject": "Systems Engineering",
+      "work_type": null,
+      "setter": "Ms Rivera",
+      "due": "2026-11-18",
+      "schoolbox_due": "2026-11-11",
+      "bucket": "this_week",
+      "change": {
+        "kind": "date",
+        "new_due_date": "2026-11-18",
+        "reason": "Ms Rivera gave us another week in class",
+        "from": "2026-11-11",
+        "changed_at": "2026-11-12T16:30:00+11:00",
+        "confirmed": false
+      },
+      "school_change": null,
+      "history": [
+        {
+          "at": "2026-11-12T16:30:00+11:00",
+          "kind": "dashboard",
+          "text_fields": {
+            "new_due_date": "2026-11-18",
+            "from": "2026-11-11",
+            "reason": "Ms Rivera gave us another week in class"
+          }
+        },
+        {
+          "at": "2026-11-02T09:00:00+11:00",
+          "kind": "set",
+          "text_fields": {
+            "setter": "Ms Rivera",
+            "due": "2026-11-11"
+          }
+        }
+      ]
+    },
+    {
+      "id": "69136",
+      "title": "Music Technology: Composition",
+      "subject": "Music Technology",
+      "work_type": null,
+      "setter": "Mr Chen",
+      "due": "2026-11-20",
+      "schoolbox_due": "2026-11-20",
+      "bucket": "this_week",
+      "change": null,
+      "school_change": {
+        "from": "2026-11-13",
+        "to": "2026-11-20",
+        "seen_at": "2026-11-10T15:00:00+11:00"
+      },
+      "history": [
+        {
+          "at": "2026-11-10T15:00:00+11:00",
+          "kind": "school",
+          "text_fields": {
+            "from": "2026-11-13",
+            "to": "2026-11-20"
+          }
+        },
+        {
+          "at": "2026-11-03T09:00:00+11:00",
+          "kind": "set",
+          "text_fields": {
+            "setter": "Mr Chen",
+            "due": "2026-11-13"
+          }
+        }
+      ]
+    },
+    {
+      "id": "69200",
+      "title": "Science Report: Forces",
+      "subject": "Science",
+      "work_type": null,
+      "setter": "A Teacher",
+      "due": "2026-11-24",
+      "schoolbox_due": "2026-11-24",
+      "bucket": "later",
+      "change": null,
+      "school_change": null,
+      "history": [
+        {
+          "at": null,
+          "kind": "set",
+          "text_fields": {
+            "setter": "A Teacher",
+            "due": "2026-11-24"
+          }
+        }
+      ]
+    }
+  ],
+  "lesson_days": [
+    {
+      "date": "2026-11-16",
+      "lessons": [
+        {
+          "start": "08:40",
+          "end": "08:50",
+          "subject": "Middle School Pastoral Program",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "08:55",
+          "end": "09:55",
+          "subject": "Year 8 German",
+          "location": "M7",
+          "period": null
+        },
+        {
+          "start": "10:00",
+          "end": "11:00",
+          "subject": "Year 8 Mathematics",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "11:30",
+          "end": "12:30",
+          "subject": "Year 8 English",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "12:35",
+          "end": "13:35",
+          "subject": "Year 8 Physical Education",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "14:15",
+          "end": "15:15",
+          "subject": "Year 8 Sport",
+          "location": "GYM",
+          "period": null
+        }
+      ]
+    },
+    {
+      "date": "2026-11-17",
+      "lessons": [
+        {
+          "start": "08:40",
+          "end": "08:50",
+          "subject": "Middle School Pastoral Program",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "08:55",
+          "end": "09:55",
+          "subject": "Year 8 Performing Arts",
+          "location": "PA1",
+          "period": null
+        },
+        {
+          "start": "10:00",
+          "end": "11:00",
+          "subject": "Year 8 Discovery",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "11:30",
+          "end": "12:30",
+          "subject": "Year 8 Humanities",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "12:35",
+          "end": "13:35",
+          "subject": "Year 8 Physical Education",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "14:15",
+          "end": "15:15",
+          "subject": "Year 8 Mathematics",
+          "location": "M8",
+          "period": null
+        }
+      ]
+    },
+    {
+      "date": "2026-11-18",
+      "lessons": [
+        {
+          "start": "08:40",
+          "end": "08:50",
+          "subject": "Middle School Pastoral Program",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "08:55",
+          "end": "09:55",
+          "subject": "Year 8 Science",
+          "location": "L04",
+          "period": null
+        },
+        {
+          "start": "10:00",
+          "end": "11:00",
+          "subject": "Year 8 Mathematics",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "11:30",
+          "end": "12:30",
+          "subject": "Year 8 Humanities",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "12:35",
+          "end": "13:35",
+          "subject": "Year 8 Systems Engineering",
+          "location": "LS5",
+          "period": null
+        },
+        {
+          "start": "14:15",
+          "end": "15:15",
+          "subject": "Year 8 Systems Engineering",
+          "location": "LS5",
+          "period": null
+        }
+      ]
+    },
+    {
+      "date": "2026-11-19",
+      "lessons": [
+        {
+          "start": "08:40",
+          "end": "08:50",
+          "subject": "Middle School Pastoral Program",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "08:55",
+          "end": "09:55",
+          "subject": "Year 8 Literacy",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "10:00",
+          "end": "11:00",
+          "subject": "Year 8 English",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "11:30",
+          "end": "12:30",
+          "subject": "Year 8 Discovery",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "12:35",
+          "end": "13:35",
+          "subject": "Year 8 Systems Engineering",
+          "location": "LS5",
+          "period": null
+        },
+        {
+          "start": "14:15",
+          "end": "15:15",
+          "subject": "Year 8 Science",
+          "location": "L03",
+          "period": null
+        }
+      ]
+    },
+    {
+      "date": "2026-11-20",
+      "lessons": [
+        {
+          "start": "08:40",
+          "end": "08:50",
+          "subject": "Middle School Pastoral Program",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "08:55",
+          "end": "09:55",
+          "subject": "Year 8 Mathematics",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "10:00",
+          "end": "11:00",
+          "subject": "Year 8 German",
+          "location": "M7",
+          "period": null
+        },
+        {
+          "start": "11:30",
+          "end": "12:30",
+          "subject": "Year 8 English",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "12:35",
+          "end": "13:35",
+          "subject": "Link Year 8",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "14:15",
+          "end": "15:15",
+          "subject": "Year 8 Humanities",
+          "location": "M8",
+          "period": null
+        }
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "lessons": [
+        {
+          "start": "08:40",
+          "end": "08:50",
+          "subject": "Middle School Pastoral Program",
+          "location": "M8",
+          "period": null
+        },
+        {
+          "start": "08:55",
+          "end": "09:55",
+          "subject": "Year 8 German",
+          "location": "M7",
+          "period": null
+        }
+      ]
+    }
+  ]
+}

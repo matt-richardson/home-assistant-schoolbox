@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- An open calendar page with a book: school timetable and homework. Original artwork for this integration. -->
+  <rect x="6" y="10" width="52" height="46" rx="7" fill="#1f5fa8"/>
+  <rect x="6" y="10" width="52" height="13" rx="7" fill="#163f73"/>
+  <rect x="6" y="17" width="52" height="6" fill="#163f73"/>
+  <rect x="17" y="5" width="5" height="11" rx="2.5" fill="#f2b632"/>
+  <rect x="42" y="5" width="5" height="11" rx="2.5" fill="#f2b632"/>
+  <path d="M32 31c-5-3-11-3.5-15-2.5v19c4-1 10-.5 15 2.5c5-3 11-3.5 15-2.5v-19c-4-1-10-.5-15 2.5z" fill="#ffffff"/>
+  <path d="M32 31v19" stroke="#1f5fa8" stroke-width="2"/>
+</svg>
