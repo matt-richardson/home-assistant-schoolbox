@@ -146,14 +146,14 @@ Sensor task attributes include `schoolbox_due_date`, `due_date_changed` and `due
 
 Everything comes from one Schoolbox endpoint, the calendar (`/calendar/ajax/full`), polled every 15 minutes:
 
-- with `timetableCalendar=true` it returns the timetable: the next 30 days of lessons;
+- with `timetableCalendar=true` it returns the timetable: the next 70 days of lessons, enough to reach the next term across the summer holidays;
 - without it, it returns school and group events and due work, from 4 weeks back to 3 months ahead.
 
 The documented assessment endpoints are only open to Schoolbox superusers, so due work comes from the calendar instead. That means:
 
 - **Completed** is whatever Schoolbox's calendar says. Schools differ in whether submitting work marks it complete there.
 - Due work older than 4 weeks drops off, even if it's still overdue.
-- The timetable is empty during holidays until the school publishes the next term's.
+- During holidays the timetable shows the next term's lessons once the school has published them; until then it's empty.
 
 Timetable lessons arrive as titles like "Day 6, Period 1, Year 9 Food Technology (-FT01-B), F12". The integration reads the subject, period and room from that. Schools that format titles differently may show the whole title as the subject. Please open an issue with an example if yours does.
 

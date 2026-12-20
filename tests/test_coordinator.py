@@ -86,12 +86,12 @@ async def test_update_builds_student_data(hass, issues):  # pylint: disable=unus
 
 @pytest.mark.asyncio
 async def test_fetch_ranges(hass, issues):  # pylint: disable=unused-argument
-    """The timetable is fetched for 30 days from today; events from 28 days back to 90 ahead."""
+    """The timetable is fetched for 70 days from today (across the summer holidays); events from 28 back to 90 ahead."""
     api = _api()
     await _coordinator(hass, api)._async_update_data()
 
     midnight = NOW.replace(hour=0, minute=0)
-    api.get_timetable.assert_awaited_once_with("4021", midnight, midnight + timedelta(days=30))
+    api.get_timetable.assert_awaited_once_with("4021", midnight, midnight + timedelta(days=70))
     api.get_events.assert_awaited_once_with("4021", midnight - timedelta(days=28), midnight + timedelta(days=90))
 
 

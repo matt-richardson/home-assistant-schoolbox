@@ -19,7 +19,7 @@ DEFAULT_TASK_LOOKAHEAD_DAYS = 7
 DEFAULT_SHOW_CLASS_TIMES = False
 
 # How far around today the coordinator fetches
-TIMETABLE_DAYS_AHEAD = 30  # lessons for the sensors, calendar and classes card
+TIMETABLE_DAYS_AHEAD = 70  # lessons: far enough to reach next term across the summer holidays
 EVENTS_DAYS_BEHIND = 28  # due work still open (overdue) and recent school events
 EVENTS_DAYS_AHEAD = 90  # due work and school events coming up
 
