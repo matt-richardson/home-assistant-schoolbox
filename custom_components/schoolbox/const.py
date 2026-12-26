@@ -41,6 +41,7 @@ CALENDAR_PATH = "/calendar/ajax/full"
 MAX_CALENDAR_RANGE = timedelta(days=31)
 CALENDAR_SCOPE = "https://schoolbox.education/scope/calendar:readonly"
 TOKEN_HELP_URL = "https://github.com/matt-richardson/home-assistant-schoolbox#getting-a-token"
+ISSUES_URL = "https://github.com/matt-richardson/home-assistant-schoolbox/issues"
 # Hand-ins are only on each task's assessment page (the calendar's "completed" is the
 # teacher's mark), so open tasks' pages are read, no more often than these
 ASSESSMENT_PATH_PREFIX = "/learning/assessments/"

@@ -215,6 +215,7 @@ async def test_unrecognised_page_warns_and_raises_an_issue(hass, frozen, issues,
     assert issue.kwargs["translation_placeholders"] == {
         "count": "1",
         "page": f"https://school.example.edu.au{PAGE_503}",
+        "issues_url": "https://github.com/matt-richardson/home-assistant-schoolbox/issues",
     }
     assert caplog.text.count("Couldn't tell from task 503") == 1
 
