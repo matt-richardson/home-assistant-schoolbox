@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.2](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.2.1...v0.2.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* count handed-in work as done ([c1296e4](https://github.com/matt-richardson/home-assistant-schoolbox/commit/c1296e4d16fb1d72e846df26146d2ff5b02066c2))
+* pass the issues link to the hand-in issue as a placeholder ([f702137](https://github.com/matt-richardson/home-assistant-schoolbox/commit/f7021375b0e60b368bbcf32f5bab04771cf12526))
+
 ## [0.2.1](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.2.0...v0.2.1) (2026-12-26)
 
 
