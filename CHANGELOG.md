@@ -1,0 +1,15 @@
+# Changelog
+
+## [0.2.0](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.1.0...v0.2.0) (2026-12-20)
+
+
+### Features
+
+* accept the token response JSON and default to its user ([5f2a44e](https://github.com/matt-richardson/home-assistant-schoolbox/commit/5f2a44e4704c238b6000b50ae0089d40d46ca21b))
+* Schoolbox integration for Home Assistant ([d6464ed](https://github.com/matt-richardson/home-assistant-schoolbox/commit/d6464edc3d4f7f2ac4d3b81d2692cea1162b2aca))
+
+
+### Bug Fixes
+
+* completed work, kept due date changes, and per-entry issues ([fd8869d](https://github.com/matt-richardson/home-assistant-schoolbox/commit/fd8869d904c8661ab0c7e34d24b469b8a12edf00))
+* fetch the timetable 70 days ahead to reach next term ([b110a20](https://github.com/matt-richardson/home-assistant-schoolbox/commit/b110a2020cd08f70c07100f2d9eacd737b709825))
