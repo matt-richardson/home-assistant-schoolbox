@@ -1,10 +1,13 @@
 """Async client for the Schoolbox calendar API.
 
-Everything the integration shows comes from one endpoint, ``/calendar/ajax/full``,
+Almost everything the integration shows comes from one endpoint, ``/calendar/ajax/full``,
 authorised with a personal API token (a JWT the user creates while logged in):
 
 - without ``timetableCalendar``: school and group events, and due work;
 - with ``timetableCalendar=true``: the student's timetabled lessons.
+
+The exception is hand-ins, which are only on each task's assessment page (HTML, read with
+the same token).
 
 The endpoint takes a student's user ID and a range of UNIX timestamps, and is
 documented for ranges of up to a month, so longer ranges are fetched in chunks.
@@ -23,7 +26,14 @@ from urllib.parse import urlsplit
 
 import aiohttp
 
-from .const import CALENDAR_PATH, MAX_CALENDAR_RANGE, MAX_RETRIES, RETRY_DELAY_BASE, TIMEOUT_SECONDS
+from .const import (
+    ASSESSMENT_PATH_PREFIX,
+    CALENDAR_PATH,
+    MAX_CALENDAR_RANGE,
+    MAX_RETRIES,
+    RETRY_DELAY_BASE,
+    TIMEOUT_SECONDS,
+)
 from .exceptions import (
     SchoolboxAuthenticationError,
     SchoolboxConnectionError,
@@ -130,6 +140,41 @@ class SchoolboxAPIClient:
         """Return a student's timetabled lessons between start and end."""
         return await self._get_range(user_id, start, end, timetable=True)
 
+    async def get_assessment_page(self, path: str) -> str:
+        """Return the HTML of a task's assessment page (a calendar event's ``moreDetailsLink``).
+
+        Only paths under the site's assessment pages are fetched, so the token is never sent
+        anywhere else, whatever the calendar data says.
+
+        Raises:
+            ValueError: the path isn't an assessment page on this site.
+            SchoolboxAuthenticationError, SchoolboxPermissionError, SchoolboxRateLimitError,
+            SchoolboxUnexpectedResponseError, SchoolboxConnectionError: as for the calendar.
+        """
+        page = assessment_path(path)
+        if page is None:
+            raise ValueError(f"not an assessment page: {path!r}")
+        headers = {"Authorization": f"Bearer {self._token}", "Accept": "text/html"}
+        try:
+            async with asyncio.timeout(TIMEOUT_SECONDS):
+                async with self._session.get(f"{self._url}{page}", headers=headers, allow_redirects=False) as response:
+                    status = response.status
+                    if 300 <= status < 400:
+                        raise SchoolboxAuthenticationError("Schoolbox redirected to its login page")
+                    if status == 401:
+                        raise SchoolboxAuthenticationError("Schoolbox rejected the token")
+                    if status in (400, 403):
+                        raise SchoolboxPermissionError("No permission to view this assessment")
+                    if status == 429:
+                        raise SchoolboxRateLimitError("Rate limit exceeded")
+                    if status != 200:
+                        raise SchoolboxUnexpectedResponseError(f"Schoolbox returned HTTP {status}", status)
+                    return await response.text()
+        except asyncio.TimeoutError as err:
+            raise SchoolboxConnectionError("Timeout fetching an assessment page") from err
+        except aiohttp.ClientError as err:
+            raise SchoolboxConnectionError(f"Error fetching an assessment page: {err}") from err
+
     async def _get_range(
         self, user_id: str, start: datetime, end: datetime, *, timetable: bool
     ) -> list[dict[str, Any]]:
@@ -204,6 +249,16 @@ class SchoolboxAPIClient:
         if not isinstance(body, list):
             raise SchoolboxDataError("Schoolbox returned calendar data that isn't a list")
         return [event for event in body if isinstance(event, dict)]
+
+
+def assessment_path(link: Any) -> str | None:
+    """The path of an assessment page link without its query, or None if it isn't one on this site."""
+    if not isinstance(link, str):
+        return None
+    parts = urlsplit(link.strip())
+    if parts.scheme or parts.netloc or not parts.path.startswith(ASSESSMENT_PATH_PREFIX) or ".." in parts.path:
+        return None
+    return parts.path
 
 
 class _ServerError(Exception):

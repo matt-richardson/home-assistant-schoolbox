@@ -85,7 +85,7 @@ For each student:
 
 - `sensor.*_upcoming_tasks_*`: due work in the lookahead period
 - `sensor.*_tasks_due_today_*`: due work due today
-- `sensor.*_overdue_tasks_*`: due work past its due date and not marked complete
+- `sensor.*_overdue_tasks_*`: due work past its due date, not handed in and not marked complete
 - `sensor.*_current_class_*`: the lesson happening now
 - `sensor.*_next_class_*`: the next lesson
 - `calendar.*_schedule_*`: the timetable
@@ -153,7 +153,7 @@ Everything comes from one Schoolbox endpoint, the calendar (`/calendar/ajax/full
 
 The documented assessment endpoints are only open to Schoolbox superusers, so due work comes from the calendar instead. That means:
 
-- **Completed** is whatever Schoolbox's calendar says. Schools differ in whether submitting work marks it complete there. Completed work is left out of the sensors, cards and to-do list; the school events calendar still shows it, marked completed.
+- **Handed in or completed work** is left out of the sensors, cards and to-do list; the school events calendar still shows it, marked handed in or completed. Schoolbox's calendar only knows whether a teacher marked a task completed, so the integration also reads each open task's assessment page, where hand-ins are recorded. A hand-in is remembered once seen; work not handed in yet is re-checked at most hourly. Tasks that don't take online hand-ins (handed in on paper, say) can't be checked, so they count until a teacher marks them completed. If Schoolbox changes these pages so they can't be read, the integration logs a warning and raises a repair issue, and those tasks count as not handed in until it's fixed.
 - Due work older than 4 weeks drops off, even if it's still overdue. Work moved later on the dashboard stays until its new date (up to 6 months back).
 - During holidays the timetable shows the next term's lessons once the school has published them; until then it's empty.
 

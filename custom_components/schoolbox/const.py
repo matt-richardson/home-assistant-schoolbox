@@ -41,6 +41,11 @@ CALENDAR_PATH = "/calendar/ajax/full"
 MAX_CALENDAR_RANGE = timedelta(days=31)
 CALENDAR_SCOPE = "https://schoolbox.education/scope/calendar:readonly"
 TOKEN_HELP_URL = "https://github.com/matt-richardson/home-assistant-schoolbox#getting-a-token"
+# Hand-ins are only on each task's assessment page (the calendar's "completed" is the
+# teacher's mark), so open tasks' pages are read, no more often than these
+ASSESSMENT_PATH_PREFIX = "/learning/assessments/"
+SUBMISSION_RECHECK = timedelta(hours=1)  # not handed in yet
+NO_ONLINE_SUBMISSION_RECHECK = timedelta(days=1)  # the task doesn't take online hand-ins
 
 # Calendar event types (data.meta.type) Schoolbox uses for due work
 DUE_WORK_TYPE = "Due Work"

@@ -22,6 +22,8 @@ from .const import (
     EVENTS_DAYS_AHEAD,
     EVENTS_DAYS_BEHIND,
     EVENTS_MAX_DAYS_BEHIND,
+    NO_ONLINE_SUBMISSION_RECHECK,
+    SUBMISSION_RECHECK,
     TIMETABLE_DAYS_AHEAD,
     TOKEN_EXPIRY_WARNING_DAYS,
 )
@@ -29,18 +31,21 @@ from .exceptions import (
     SchoolboxAuthenticationError,
     SchoolboxConnectionError,
     SchoolboxDataError,
+    SchoolboxException,
     SchoolboxPermissionError,
     SchoolboxRateLimitError,
     SchoolboxTokenExpiredError,
     SchoolboxUnexpectedResponseError,
 )
 from .models import Lesson, SchoolboxData, SchoolEvent, StudentData, Task, is_due_work
+from .submissions import HandIn, SubmissionStatus, parse_assessment_page
 from .task_changes import TaskChangeStore, apply_changes, earliest_active_change
 
 _LOGGER = logging.getLogger(__name__)
 
 ISSUE_TOKEN_EXPIRING = "token_expiring"
 ISSUE_STUDENT_NOT_ACCESSIBLE = "student_not_accessible"
+ISSUE_ASSESSMENT_PAGE_UNRECOGNISED = "assessment_page_unrecognised"
 # Issues a successful update clears (student issues are cleared per student)
 _ISSUES = (
     "connection_error",
@@ -97,6 +102,10 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
         # Raw Schoolbox data from the last successful fetch, per student, so dashboard
         # changes can be re-applied without calling Schoolbox again
         self._last_raw: dict[str, dict[str, Any]] = {}
+        # Each open task's hand-in status and when it was read, by (student ID, task ID)
+        self._hand_ins: dict[tuple[str, str], tuple[datetime, SubmissionStatus]] = {}
+        # Tasks whose assessment page wasn't recognised when last read, with the page
+        self._unrecognised: dict[tuple[str, str], str] = {}
         # Students the token couldn't see on the last update (their entities are unavailable)
         self.inaccessible: dict[str, str] = {}
 
@@ -128,6 +137,7 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             # leaves the stored dashboard changes and the last fetch exactly as they were
             students = {sid: self._build_student_data(sid, raw, now) for sid, raw in raw_by_student.items()}
             self._last_raw = raw_by_student
+            self._note_unrecognised_pages()
 
             _LOGGER.debug(
                 "Updated Schoolbox data for %d students: %d lessons, %d tasks, %d events",
@@ -252,7 +262,86 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             )
         except SchoolboxPermissionError as err:
             raise _StudentNotAccessible(student_id, str(err)) from err
-        return {"timetable": timetable, "events": events}
+        return {
+            "timetable": timetable,
+            "events": events,
+            "hand_ins": await self._check_hand_ins(student_id, events, now),
+        }
+
+    async def _check_hand_ins(self, student_id: str, events: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+        """Return the open tasks that have been handed in, with Schoolbox's time for each hand-in.
+
+        The calendar only knows whether a teacher marked a task completed, so the hand-in is
+        read from each open task's assessment page: a hand-in is remembered once seen, and a
+        page is re-read at most every SUBMISSION_RECHECK (daily for tasks without online
+        hand-ins). A page that can't be read never fails the update; the task keeps what was
+        known about it.
+        """
+        handed_in: dict[str, Any] = {}
+        current: set[tuple[str, str]] = set()
+        for event in events:
+            if not is_due_work(event):
+                continue
+            try:
+                task = Task.from_schoolbox(event)
+            except ValueError, KeyError, TypeError, AttributeError:
+                continue
+            if task.is_completed or not task.details_path:
+                continue
+            key = (student_id, task.id)
+            current.add(key)
+            status = await self._hand_in_status(key, task.details_path, now)
+            if status is not None and status.submitted:
+                handed_in[task.id] = status.submitted_at
+        for key in [k for k in self._hand_ins if k[0] == student_id and k not in current]:
+            del self._hand_ins[key]
+        for key in [k for k in self._unrecognised if k[0] == student_id and k not in current]:
+            del self._unrecognised[key]
+        return handed_in
+
+    async def _hand_in_status(self, key: tuple[str, str], path: str, now: datetime) -> SubmissionStatus | None:
+        """A task's hand-in status, from the last read while it's recent enough, else from its page."""
+        cached = self._hand_ins.get(key)
+        if cached is not None:
+            read_at, status = cached
+            recheck = (
+                NO_ONLINE_SUBMISSION_RECHECK if status.state is HandIn.NO_ONLINE_SUBMISSION else SUBMISSION_RECHECK
+            )
+            if status.submitted or now - read_at < recheck:
+                return status
+        try:
+            page = await self.api.get_assessment_page(path)
+        except (SchoolboxException, ValueError) as err:
+            _LOGGER.debug("Couldn't read the assessment page for task %s: %s", key[1], err)
+            return cached[1] if cached is not None else None
+        status = parse_assessment_page(page)
+        self._hand_ins[key] = (now, status)
+        if status.state is HandIn.UNRECOGNISED:
+            if key not in self._unrecognised:
+                _LOGGER.warning(
+                    "Couldn't tell from task %s's assessment page (%s) whether it was handed in; "
+                    "Schoolbox may have changed the page, so it counts as not handed in",
+                    key[1],
+                    path.split("?", 1)[0],
+                )
+            self._unrecognised[key] = path.split("?", 1)[0]
+        else:
+            self._unrecognised.pop(key, None)
+        return status
+
+    def _note_unrecognised_pages(self) -> None:
+        """Raise an issue while any open task's assessment page wasn't recognised, and clear it after."""
+        if not self._unrecognised:
+            self._dismiss_issue(ISSUE_ASSESSMENT_PAGE_UNRECOGNISED)
+            return
+        self._create_issue(
+            ISSUE_ASSESSMENT_PAGE_UNRECOGNISED,
+            severity=ir.IssueSeverity.WARNING,
+            translation_placeholders={
+                "count": str(len(self._unrecognised)),
+                "page": f"{self.api.url}{next(iter(self._unrecognised.values()))}",
+            },
+        )
 
     def _events_start(self, student_id: str, today_start: datetime) -> datetime:
         """Where the events fetch starts: the usual window back, or further to keep moved tasks in view.
@@ -287,6 +376,11 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             except (ValueError, KeyError, TypeError, AttributeError) as err:
                 _LOGGER.warning("Skipping a Schoolbox event that couldn't be read: %s", err)
         self._remember_name(student_id, raw["events"])
+        hand_ins = raw.get("hand_ins") or {}
+        tasks = [
+            dataclasses.replace(t, submitted=True, submitted_at=hand_ins[t.id]) if t.id in hand_ins else t
+            for t in tasks
+        ]
         return StudentData(
             id=student_id,
             name=self.student_name(student_id),

@@ -12,6 +12,7 @@ from conftest import make_jwt, sb_due_work, sb_event
 from custom_components.schoolbox.api import (
     InsecureURLError,
     SchoolboxAPIClient,
+    assessment_path,
     looks_like_jwt,
     normalise_url,
     token_claims,
@@ -33,10 +34,14 @@ START = datetime(2027, 2, 1, tzinfo=timezone(timedelta(hours=11)))
 class FakeResponse:
     """Enough of aiohttp's response for the client."""
 
-    def __init__(self, status=200, body=None, raw=None):
+    def __init__(self, status=200, body=None, raw=None, text=""):
         self.status = status
         self._body = body
         self._raw = raw
+        self._text = text
+
+    async def text(self):
+        return self._text
 
     async def json(self, content_type=None):  # pylint: disable=unused-argument
         if self._raw is not None:
@@ -246,3 +251,75 @@ async def test_retry_recovers():
     events = await _client(session).get_events("4021", START, START + timedelta(days=1))
     assert len(events) == 1
     assert len(session.calls) == 2
+
+
+# --- Assessment pages ------------------------------------------------------------
+
+PAGE = "/learning/assessments/1500/4021"
+
+
+@pytest.mark.asyncio
+async def test_assessment_page():
+    """The page is fetched from the site with the token, asking for HTML and not following redirects."""
+    session = FakeSession(FakeResponse(text="<html>page</html>"))
+    assert await _client(session).get_assessment_page(f"{PAGE}?returnUrl=L2xlYXJuaW5n") == "<html>page</html>"
+    call = session.calls[0]
+    assert call["url"] == f"https://school.example.edu.au{PAGE}"
+    assert call["headers"] == {"Authorization": "Bearer header.payload.signature", "Accept": "text/html"}
+    assert call["allow_redirects"] is False
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        "https://elsewhere.example.com/learning/assessments/1/2",
+        "//elsewhere.example.com/learning/assessments/1/2",
+        "/learning/assessments/../../user/token",
+        "/calendar/ajax/full",
+        "",
+        None,
+    ],
+)
+@pytest.mark.asyncio
+async def test_assessment_page_only_on_this_site(link):
+    """Anything but an assessment page path on this site is refused before a request is made."""
+    session = FakeSession(FakeResponse(text="x"))
+    with pytest.raises(ValueError):
+        await _client(session).get_assessment_page(link)
+    assert not session.calls
+
+
+def test_assessment_path():
+    """The query is dropped; other links aren't assessment pages."""
+    assert assessment_path(f" {PAGE}?returnUrl=abc ") == PAGE
+    assert assessment_path("/learning/due/4021") is None
+    assert assessment_path(42) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "error"),
+    [
+        (302, SchoolboxAuthenticationError),
+        (401, SchoolboxAuthenticationError),
+        (400, SchoolboxPermissionError),
+        (403, SchoolboxPermissionError),
+        (429, SchoolboxRateLimitError),
+        (404, SchoolboxUnexpectedResponseError),
+        (500, SchoolboxUnexpectedResponseError),
+    ],
+)
+@pytest.mark.asyncio
+async def test_assessment_page_errors(status, error):
+    """Error statuses raise the client's usual errors."""
+    with pytest.raises(error):
+        await _client(FakeSession(FakeResponse(status=status))).get_assessment_page(PAGE)
+
+
+@pytest.mark.parametrize("raised", [asyncio.TimeoutError(), aiohttp.ClientError("boom")])
+@pytest.mark.asyncio
+async def test_assessment_page_connection_errors(raised):
+    """Timeouts and connection problems are connection errors (not retried: the next update tries again)."""
+    session = FakeSession(raised)
+    with pytest.raises(SchoolboxConnectionError):
+        await _client(session).get_assessment_page(PAGE)
+    assert len(session.calls) == 1

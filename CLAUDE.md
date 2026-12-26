@@ -8,7 +8,7 @@ This is a Home Assistant custom integration for Schoolbox (a school learning pla
 
 ## Architecture
 
-- **API Layer** (`api.py`): async client for Schoolbox's calendar endpoint, `/calendar/ajax/full`, authorised with a personal API token (a JWT the user creates while logged in). With `timetableCalendar=true` it returns timetable lessons; without, school events and due work. Ranges are fetched in month-long chunks.
+- **API Layer** (`api.py`): async client for Schoolbox's calendar endpoint, `/calendar/ajax/full`, authorised with a personal API token (a JWT the user creates while logged in). With `timetableCalendar=true` it returns timetable lessons; without, school events and due work. Ranges are fetched in month-long chunks. Hand-ins aren't in the calendar (its `completed` is a teacher's mark), so `get_assessment_page` reads each open task's assessment page (the event's `moreDetailsLink`, only under `/learning/assessments/` on the same site) and `submissions.py` reads its Submission History.
 - **Models** (`models.py`): lessons (parsed from titles like "Day 6, Period 1, Year 9 Food Technology (-FT01-B), F12"), due work tasks, and school events
 - **Data Coordinator** (`coordinator.py`): fetches each student every 15 minutes, applies dashboard due date changes, and raises repair issues (including one 30 days before the token expires)
 - **Config Flow** (`config_flow.py`): site address (https only) + token + student IDs, checked against Schoolbox; reauth for a new token; reconfigure to change the token or students. The unique ID is the host plus the students, so siblings with their own tokens get an entry each

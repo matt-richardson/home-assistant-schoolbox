@@ -269,6 +269,22 @@ def test_student_lists_follow_buckets():
     assert [t.id for t in student.due_today] == ["c"]
 
 
+def test_handed_in_work_isnt_open():
+    """Work handed in counts as done though Schoolbox hasn't marked it completed."""
+    handed_in = replace(make_task("a", due=date(2026, 11, 13)), submitted=True, submitted_at="Nov 12, 2026 3:06pm")
+    student = make_student(tasks=[handed_in, make_task("c", due=date(2026, 11, 14))], today=TODAY)
+    assert handed_in.is_done and not handed_in.is_completed
+    assert student.overdue == []
+    assert [t.id for t in student.open_tasks] == ["c"]
+
+
+def test_task_assessment_page_link():
+    """The task keeps its assessment page link, where hand-ins are recorded."""
+    link = "/learning/assessments/503/4021?returnUrl=abc"
+    assert Task.from_schoolbox(sb_due_work(details=link)).details_path == link
+    assert Task.from_schoolbox(sb_due_work()).details_path is None
+
+
 def test_schoolbox_data_student():
     student = make_student(today=TODAY)
     data = make_data(student)
