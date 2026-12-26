@@ -187,6 +187,11 @@ class Task:  # pylint: disable=too-many-instance-attributes
     due: date | None
     change: dict[str, Any] | None = None
     work_type: str | None = None
+    # The task's assessment page, where hand-ins are recorded
+    details_path: str | None = None
+    # Schoolbox's time for the latest hand-in, set once the assessment page shows one
+    submitted_at: str | None = None
+    submitted: bool = False
 
     @classmethod
     def from_schoolbox(cls, event: dict[str, Any]) -> Task:
@@ -214,12 +219,18 @@ class Task:  # pylint: disable=too-many-instance-attributes
             schoolbox_due=dt_util.as_local(due_at).date() if due_at else None,
             due=dt_util.as_local(due_at).date() if due_at else None,
             work_type=meta.get("workType") or None,
+            details_path=_dict(_dict(event.get("data")).get("custom")).get("moreDetailsLink") or None,
         )
 
     @property
     def is_completed(self) -> bool:
-        """Whether Schoolbox marks the task completed."""
+        """Whether Schoolbox marks the task completed (a teacher's mark, separate from handing it in)."""
         return (self.completion_status or "").lower() == TASK_STATUS_COMPLETED.lower()
+
+    @property
+    def is_done(self) -> bool:
+        """Whether the task needs nothing more: handed in, or marked completed."""
+        return self.submitted or self.is_completed
 
     @property
     def _active_change(self) -> dict[str, Any]:
@@ -298,12 +309,12 @@ class StudentData:  # pylint: disable=too-many-instance-attributes
 
     @property
     def open_tasks(self) -> list[Task]:
-        """Tasks Schoolbox doesn't mark completed.
+        """Tasks not handed in and not marked completed.
 
-        Schoolbox's calendar returns completed due work too, so everything that counts or
+        Schoolbox's calendar returns finished due work too, so everything that counts or
         lists work still to do starts from these.
         """
-        return [t for t in self.tasks if not t.is_completed]
+        return [t for t in self.tasks if not t.is_done]
 
     @property
     def upcoming(self) -> list[Task]:

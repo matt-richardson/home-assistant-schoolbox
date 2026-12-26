@@ -88,9 +88,10 @@ def sb_due_work(
     work_type="Summative Assessment Task",
     completed=False,
     author="",
+    details: str | None = None,
 ) -> dict:
-    """A due work event as Schoolbox's calendar endpoint returns it."""
-    return {
+    """A due work event as Schoolbox's calendar endpoint returns it; ``details`` is its assessment page link."""
+    event = {
         "title": f"{folder}\n{title}",
         "start": due if due is not None else schoolbox_due(2),
         "end": "",
@@ -111,6 +112,9 @@ def sb_due_work(
             }
         },
     }
+    if details is not None:
+        event["data"]["custom"] = {"modifyLink": False, "moreDetailsLink": details}
+    return event
 
 
 def sb_event(
@@ -451,3 +455,39 @@ def make_data(*students: StudentData, last_updated=None, token_expires=None) -> 
         last_updated=last_updated or datetime(2026, 11, 14, 8, 0, tzinfo=zoneinfo.ZoneInfo("Australia/Melbourne")),
         token_expires=token_expires,
     )
+
+
+def assessment_page(submissions: tuple[str, ...] = (), *, online: bool = True) -> str:
+    """An assessment page as Schoolbox serves it, cut down to the parts hand-ins are read from.
+
+    ``submissions`` are the hand-in times, newest first; ``online=False`` is a task that
+    doesn't take online hand-ins.
+    """
+    accepts = (
+        "This assessment no longer accepts submissions."
+        if online
+        else "This assessment does not accept online submissions."
+    )
+    history = ""
+    if submissions:
+        entries = "".join(f"""<li class="actions-small-1"><div class="list-item"><div class="card small-12 ">
+            <a href="/search/user/4021" title="View Profile"><img src="/portrait.php?id=4021" alt="Jamie Example" />
+            <p>
+                Submission by Jamie Example
+            </p>
+            <p class="meta">{when}</p></a></div></div></li>""" for when in submissions)
+        history = f"""<h2 class="subheader">Submission History</h2>
+        <section data-submission-history data-test="assessment-submission-history">
+        <ul class="information-list threaded">{entries}</ul></section>"""
+    return f"""<!DOCTYPE html><html><head><title>Example Portal - Analytical Essay - Jamie Example</title></head>
+    <body><ul><li><sbx-icon name="upload"></sbx-icon> {accepts}</li></ul>
+    <script src="https://schoolbox-static.cloud/26.2.4-0/js/submissions/jquery.kami-export.js"></script>
+    <script>var $history = $('[data-submission-history]');</script>{history}</body></html>"""
+
+
+def learning_activity_page(verified: bool = False) -> str:
+    """A learning activity's page (no hand-ins; the teacher verifies it), cut down."""
+    said = "has verified" if verified else "has not verified"
+    return f"""<!DOCTYPE html><html><head><title>Example Portal</title></head><body>
+    <h1>Weather Report</h1><p>Due Feb 19, 2027</p><p>Learning Activity</p>
+    <p>Jamie Example</p><p>Your teacher {said} that you have completed this task.</p></body></html>"""

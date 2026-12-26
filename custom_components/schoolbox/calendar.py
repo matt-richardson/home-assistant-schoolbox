@@ -167,6 +167,8 @@ def _due_work_event(task: Task) -> CalendarEvent:
     details = [part for part in (task.subject, task.work_type) if part]
     if task.due_date_changed and task.schoolbox_due:
         details.append(f"Moved on the dashboard from {task.schoolbox_due.isoformat()}")
+    if task.submitted:
+        details.append(f"Handed in {task.submitted_at}" if task.submitted_at else "Handed in")
     if task.is_completed:
         details.append("Completed")
     return CalendarEvent(

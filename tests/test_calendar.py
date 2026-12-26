@@ -222,3 +222,16 @@ def test_events_calendar_no_event(mock_config_entry, now):  # pylint: disable=un
     coordinator = _coordinator()
     coordinator.data = None
     assert SchoolboxEventsCalendar(coordinator, mock_config_entry, STUDENT).event is None
+
+
+def test_due_work_shows_hand_in():
+    """A handed-in task's calendar item says when it was handed in."""
+    from dataclasses import replace
+
+    from custom_components.schoolbox.calendar import _due_work_event
+
+    task = make_task("505", title="Media Portfolio", due=date(2027, 2, 19), subject="Year 9 Creative Writing")
+    assert _due_work_event(replace(task, submitted=True, submitted_at="Feb 12, 2027 3:06pm")).description == (
+        "Year 9 Creative Writing\nHanded in Feb 12, 2027 3:06pm"
+    )
+    assert _due_work_event(replace(task, submitted=True)).description == "Year 9 Creative Writing\nHanded in"
