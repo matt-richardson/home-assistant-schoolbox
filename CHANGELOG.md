@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.2.0...v0.2.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **deps:** update booyaka101/hass-breakage-radar action to v1.30.0 ([#3](https://github.com/matt-richardson/home-assistant-schoolbox/issues/3)) ([ff8fea9](https://github.com/matt-richardson/home-assistant-schoolbox/commit/ff8fea92d816ae5d8e3702d9e82716a2cbe6502f))
+* **deps:** update pre-commit hook pre-commit/mirrors-mypy to v2.5.0 ([#4](https://github.com/matt-richardson/home-assistant-schoolbox/issues/4)) ([1377fe3](https://github.com/matt-richardson/home-assistant-schoolbox/commit/1377fe3b74589607479091a110d57bd103f60279))
+
 ## [0.2.0](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.1.0...v0.2.0) (2026-12-20)
 
 
