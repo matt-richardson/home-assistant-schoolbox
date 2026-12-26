@@ -22,6 +22,7 @@ from .const import (
     EVENTS_DAYS_AHEAD,
     EVENTS_DAYS_BEHIND,
     EVENTS_MAX_DAYS_BEHIND,
+    ISSUES_URL,
     NO_ONLINE_SUBMISSION_RECHECK,
     SUBMISSION_RECHECK,
     TIMETABLE_DAYS_AHEAD,
@@ -340,6 +341,7 @@ class SchoolboxUpdateCoordinator(DataUpdateCoordinator[SchoolboxData]):  # pylin
             translation_placeholders={
                 "count": str(len(self._unrecognised)),
                 "page": f"{self.api.url}{next(iter(self._unrecognised.values()))}",
+                "issues_url": ISSUES_URL,
             },
         )
 

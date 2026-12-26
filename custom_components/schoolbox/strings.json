@@ -101,7 +101,7 @@
     },
     "assessment_page_unrecognised": {
       "title": "Schoolbox hand-ins can't be read",
-      "description": "The integration couldn't tell from {count} tasks' assessment pages whether they were handed in, for example {page}. Schoolbox may have changed these pages in an update. Until it's fixed, those tasks count as not handed in, so the overdue and upcoming counts may include work already handed in. Please report it at https://github.com/matt-richardson/home-assistant-schoolbox/issues. This clears itself once the pages can be read again."
+      "description": "The integration couldn't tell from {count} tasks' assessment pages whether they were handed in, for example {page}. Schoolbox may have changed these pages in an update. Until it's fixed, those tasks count as not handed in, so the overdue and upcoming counts may include work already handed in. Please report it at {issues_url}. This clears itself once the pages can be read again."
     }
   },
   "services": {
