@@ -22,7 +22,7 @@ def _student(tasks=(), lessons=(), lookahead_days=7):
     return make_student(CHILD, tasks=tasks, lessons=lessons, today=TODAY, lookahead_days=lookahead_days)
 
 
-def _event(start_utc, minutes, subject, location="M8"):
+def _event(start_utc, minutes, subject, location="R12"):
     start = datetime.fromisoformat(start_utc).replace(tzinfo=timezone.utc)
     return make_lesson(start, minutes, subject, location)
 
@@ -191,8 +191,8 @@ def test_history_without_set_date():
 def test_lesson_days_grouped_local():
     """Lessons are grouped by local date with local times, in start order."""
     events = [
-        _event("2026-11-15T21:55:00", 60, "Year 8 German", "M7"),  # 08:55 Mon 16 Nov local
-        _event("2026-11-15T21:40:00", 10, "Middle School Pastoral Program"),  # 08:40
+        _event("2026-11-15T21:55:00", 60, "Year 8 French", "R14"),  # 08:55 Mon 16 Nov local
+        _event("2026-11-15T21:40:00", 10, "Morning Mentoring"),  # 08:40
     ]
     overview = build_overview(_student(lessons=events), TODAY)
     assert overview["lesson_days"] == [
@@ -202,11 +202,11 @@ def test_lesson_days_grouped_local():
                 {
                     "start": "08:40",
                     "end": "08:50",
-                    "subject": "Middle School Pastoral Program",
-                    "location": "M8",
+                    "subject": "Morning Mentoring",
+                    "location": "R12",
                     "period": None,
                 },
-                {"start": "08:55", "end": "09:55", "subject": "Year 8 German", "location": "M7", "period": None},
+                {"start": "08:55", "end": "09:55", "subject": "Year 8 French", "location": "R14", "period": None},
             ],
         }
     ]

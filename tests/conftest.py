@@ -84,7 +84,7 @@ def sb_due_work(
     *,
     due: str | None = None,
     title="Analytical Essay",
-    folder="Year 9D English (-EN01-D)",
+    folder="Year 10A English (-EN01-A)",
     work_type="Summative Assessment Task",
     completed=False,
     author="",
@@ -402,7 +402,7 @@ def make_task(
 
 
 def make_lesson(  # pylint: disable=too-many-arguments
-    start: datetime, minutes=60, subject="Maths", location="M8", description=None, *, period=None, day=None, code=None
+    start: datetime, minutes=60, subject="Maths", location="R12", description=None, *, period=None, day=None, code=None
 ) -> Lesson:
     """Build a Lesson starting at ``start`` and lasting ``minutes``."""
     return Lesson(

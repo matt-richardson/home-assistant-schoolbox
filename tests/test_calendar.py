@@ -160,7 +160,7 @@ def _due_work():
             title="Paragraph Draft",
             due=date(2027, 2, 22),
             schoolbox_due=date(2027, 2, 19),
-            subject="Year 9D English",
+            subject="Year 10A English",
             work_type="Formative Assessment Task",
             change={"active": {"new_due_date": "2027-02-22", "reason": "Extension"}},
             completion_status="Completed",
@@ -194,7 +194,7 @@ async def test_events_calendar_lists_events_and_due_work(mock_config_entry, now)
     assert folio.uid == "due-505"
     assert folio.description == "Year 9 Creative Writing"
     assert paragraph.description == (
-        "Year 9D English\nFormative Assessment Task\nMoved on the dashboard from 2027-02-19\nCompleted"
+        "Year 10A English\nFormative Assessment Task\nMoved on the dashboard from 2027-02-19\nCompleted"
     )
 
 

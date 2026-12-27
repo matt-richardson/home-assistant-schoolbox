@@ -81,7 +81,7 @@ def _text(value: Any) -> str | None:
 
 
 def without_code(name: Any) -> str | None:
-    """Drop a trailing class code from a class name: "Year 9D English (-9001-D)" → "Year 9D English"."""
+    """Drop a trailing class code from a class name: "Year 10A English (-EN01-A)" → "Year 10A English"."""
     text = str(name or "").strip()
     return _TRAILING_CODE.sub("", text).strip() or None
 

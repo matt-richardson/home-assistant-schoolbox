@@ -26,7 +26,7 @@ function makeHass(callWS) {
 async function makeCard(config = {}, hass = makeHass()) {
   const card = new Card();
   card.now = () => SATURDAY_10AM;
-  card.setConfig({ entity: ENTITY, hide_subjects: ["Middle School Pastoral Program"], ...config });
+  card.setConfig({ entity: ENTITY, hide_subjects: ["Morning Mentoring"], ...config });
   card.hass = hass;
   await tick();
   return { card, hass };
@@ -43,7 +43,7 @@ test("renders next school day from callWS", async () => {
   const html = card.shadowRoot.innerHTML;
   assert.match(html, /Monday/);
   assert.match(html, /school&#39;s out for the weekend/);
-  assert.doesNotMatch(html, /Pastoral/);
+  assert.doesNotMatch(html, /Mentoring/);
 });
 
 test("strip tap changes main panel without callWS", async () => {
@@ -63,8 +63,8 @@ test("config defaults", async () => {
 });
 
 test("custom kit_subjects applied", async () => {
-  const { card } = await makeCard({ kit_subjects: ["German"] });
-  assert.match(card.shadowRoot.innerHTML, /class="lesson kit"><span class="t">08:55<\/span><span class="n">German/);
+  const { card } = await makeCard({ kit_subjects: ["French"] });
+  assert.match(card.shadowRoot.innerHTML, /class="lesson kit"><span class="t">08:55<\/span><span class="n">French/);
 });
 
 test("shows error state on not_found", async () => {

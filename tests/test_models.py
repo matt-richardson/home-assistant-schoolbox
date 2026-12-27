@@ -47,9 +47,9 @@ def test_parse_time(melbourne):  # pylint: disable=unused-argument
 
 
 def test_without_code():
-    assert without_code("Year 9D English (-EN01-D)") == "Year 9D English"
+    assert without_code("Year 10A English (-EN01-A)") == "Year 10A English"
     assert without_code("Year 9 Homegroup 9D") == "Year 9 Homegroup 9D"
-    assert without_code("(-EN01-D)") is None
+    assert without_code("(-EN01-A)") is None
     assert without_code(None) is None
 
 
@@ -145,7 +145,7 @@ def test_task_from_due_work(melbourne):  # pylint: disable=unused-argument
     )
     assert task.id == "504"
     assert task.title == "Novel Study - Analytical Essay"
-    assert task.subject == "Year 9D English"
+    assert task.subject == "Year 10A English"
     assert task.work_type == "Summative Assessment Task"
     assert task.setter == "Ms Rivera"
     assert task.schoolbox_due == task.due == date(2027, 3, 19)
