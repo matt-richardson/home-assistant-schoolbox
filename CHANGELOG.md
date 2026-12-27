@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.2.2...v0.3.0) (2026-12-27)
+
+
+### Features
+
+* use the Schoolbox logo as the integration's icon ([b997391](https://github.com/matt-richardson/home-assistant-schoolbox/commit/b997391ea098bb3020fd64b2c344a911100e6253))
+
 ## [0.2.2](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.2.1...v0.2.2) (2026-12-26)
 
 
