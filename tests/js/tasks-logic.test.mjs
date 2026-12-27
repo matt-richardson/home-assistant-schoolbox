@@ -83,7 +83,7 @@ test("renders card with counts, rows and tags", () => {
   const html = renderTasksCard(OVERVIEW, { title: "Alex's tasks", changed_by_label: "Alex" });
   assert.match(html, /Alex&#39;s tasks/);
   assert.match(html, /data-task-id="69040"/);
-  assert.match(html, /Systems Engineering · Ms Rivera/);
+  assert.match(html, /Design Technology · Ms Rivera/);
   assert.match(html, /Alex moved from/);
   assert.match(html, /School moved from/);
   assert.match(html, /5 days late/);
@@ -117,10 +117,10 @@ test("shows error state", () => {
 
 test("subjects drop a leading Year N, and a missing subject shows just the teacher", () => {
   const tasks = [
-    { ...byId("69041"), subject: "Year 8 Discovery" },
+    { ...byId("69041"), subject: "Year 8 Inquiry" },
     { ...byId("69045"), subject: null },
   ];
   const html = renderTasksCard({ ...OVERVIEW, tasks }, {});
-  assert.match(html, /<div class="meta">Discovery · Mr Okafor<\/div>/);
+  assert.match(html, /<div class="meta">Inquiry · Mr Okafor<\/div>/);
   assert.match(html, /<div class="meta">Dr Patel<\/div>/);
 });

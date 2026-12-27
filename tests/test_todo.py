@@ -154,12 +154,12 @@ class TestSchoolboxTodoListEntity:
 
     def test_description_leads_with_subject_and_work_type(self, todo_entity):
         """The description starts with the subject and the kind of work, then who set it."""
-        task = make_task("1", title="Essay", subject="Year 9D English", work_type="Summative Assessment Task")
+        task = make_task("1", title="Essay", subject="Year 10A English", work_type="Summative Assessment Task")
 
         item = todo_entity._create_todo_item(task, TodoItemStatus.NEEDS_ACTION)
 
         assert item.description.splitlines()[:3] == [
-            "Year 9D English",
+            "Year 10A English",
             "Summative Assessment Task",
             "Set by: Ms Rivera",
         ]

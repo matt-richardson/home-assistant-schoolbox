@@ -18,7 +18,7 @@ import {
 
 const OVERVIEW = JSON.parse(readFileSync(new URL("./fixtures/overview-2026-11-14.json", import.meta.url)));
 const DAYS = OVERVIEW.lesson_days;
-const HIDE = { hide_subjects: ["Middle School Pastoral Program"] };
+const HIDE = { hide_subjects: ["Morning Mentoring"] };
 
 test("default kit subjects", () => {
   assert.deepEqual(DEFAULT_KIT_SUBJECTS, ["PE", "Physical Education", "Sport", "Games", "Swimming"]);
@@ -35,14 +35,14 @@ test("isKit", () => {
 });
 
 test("isHidden", () => {
-  assert.ok(isHidden("Middle School Pastoral Program", HIDE.hide_subjects));
-  assert.ok(isHidden("middle school pastoral program", HIDE.hide_subjects));
-  assert.ok(!isHidden("Middle School Pastoral Program", []));
+  assert.ok(isHidden("Morning Mentoring", HIDE.hide_subjects));
+  assert.ok(isHidden("morning mentoring", HIDE.hide_subjects));
+  assert.ok(!isHidden("Morning Mentoring", []));
 });
 
 test("shortName", () => {
   assert.equal(shortName("Year 8 Mathematics"), "Mathematics");
-  assert.equal(shortName("Link Year 8"), "Link Year 8");
+  assert.equal(shortName("Connect Year 8"), "Connect Year 8");
   assert.equal(shortName("Maths"), "Maths");
 });
 
@@ -50,8 +50,8 @@ test("hide list removes lessons from the list and strip; empty list keeps them",
   assert.equal(visibleDays(OVERVIEW, HIDE)[0].lessons.length, 5);
   assert.equal(visibleDays(OVERVIEW, {})[0].lessons.length, 6);
   const html = renderClassesCard(OVERVIEW, HIDE, null, "2026-11-14", "10:00");
-  assert.doesNotMatch(html, /Pastoral/);
-  assert.match(renderClassesCard(OVERVIEW, {}, null, "2026-11-14", "10:00"), /Pastoral/);
+  assert.doesNotMatch(html, /Mentoring/);
+  assert.match(renderClassesCard(OVERVIEW, {}, null, "2026-11-14", "10:00"), /Mentoring/);
 });
 
 test("days left empty by hiding are dropped", () => {
@@ -94,7 +94,7 @@ test("renders the next school day with kit lessons highlighted and the strip, wi
   assert.doesNotMatch(html, /class="chips"/);
   assert.doesNotMatch(html, /class="chip/);
   assert.match(html, /class="lesson kit"><span class="t">12:35<\/span><span class="n">Physical Education/);
-  assert.match(html, /08:55.*German.*M7/s);
+  assert.match(html, /08:55.*French.*R14/s);
   assert.doesNotMatch(html, /Year 8 /);
   assert.equal((html.match(/data-date=/g) || []).length, 5);
   assert.match(html, /aria-label="Tuesday 17 November, kit day"/);
@@ -111,13 +111,13 @@ test("context note after school and on a weekday with no lessons", () => {
 test("a selected day replaces the main panel", () => {
   const html = renderClassesCard(OVERVIEW, HIDE, "2026-11-18", "2026-11-14", "10:00");
   assert.match(html, /Wednesday/);
-  assert.match(html, /Systems Engineering/);
+  assert.match(html, /Design Technology/);
   assert.doesNotMatch(html, /Showing/);
 });
 
 test("custom kit_subjects applied", () => {
-  const html = renderClassesCard(OVERVIEW, { ...HIDE, kit_subjects: ["German"] }, null, "2026-11-14", "10:00");
-  assert.match(html, /class="lesson kit"><span class="t">08:55<\/span><span class="n">German/);
+  const html = renderClassesCard(OVERVIEW, { ...HIDE, kit_subjects: ["French"] }, null, "2026-11-14", "10:00");
+  assert.match(html, /class="lesson kit"><span class="t">08:55<\/span><span class="n">French/);
   assert.doesNotMatch(html, /class="lesson kit"><span class="t">12:35/);
 });
 

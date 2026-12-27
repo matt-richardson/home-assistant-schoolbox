@@ -4,8 +4,8 @@
   "tasks": [
     {
       "id": "69041",
-      "title": "Discovery: Project Round 2",
-      "subject": "Discovery",
+      "title": "Inquiry: Project Round 2",
+      "subject": "Inquiry",
       "work_type": null,
       "setter": "Mr Okafor",
       "due": "2026-11-09",
@@ -26,8 +26,8 @@
     },
     {
       "id": "69045",
-      "title": "Discovery: Research Project",
-      "subject": "Discovery",
+      "title": "Inquiry: Research Project",
+      "subject": "Inquiry",
       "work_type": null,
       "setter": "Dr Patel",
       "due": "2026-11-12",
@@ -65,7 +65,7 @@
     {
       "id": "69040",
       "title": "Design Challenge: Model Car",
-      "subject": "Systems Engineering",
+      "subject": "Design Technology",
       "work_type": null,
       "setter": "Ms Rivera",
       "due": "2026-11-18",
@@ -164,36 +164,36 @@
         {
           "start": "08:40",
           "end": "08:50",
-          "subject": "Middle School Pastoral Program",
-          "location": "M8",
+          "subject": "Morning Mentoring",
+          "location": "R12",
           "period": null
         },
         {
           "start": "08:55",
           "end": "09:55",
-          "subject": "Year 8 German",
-          "location": "M7",
+          "subject": "Year 8 French",
+          "location": "R14",
           "period": null
         },
         {
           "start": "10:00",
           "end": "11:00",
           "subject": "Year 8 Mathematics",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "11:30",
           "end": "12:30",
           "subject": "Year 8 English",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "12:35",
           "end": "13:35",
           "subject": "Year 8 Physical Education",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
@@ -211,43 +211,43 @@
         {
           "start": "08:40",
           "end": "08:50",
-          "subject": "Middle School Pastoral Program",
-          "location": "M8",
+          "subject": "Morning Mentoring",
+          "location": "R12",
           "period": null
         },
         {
           "start": "08:55",
           "end": "09:55",
-          "subject": "Year 8 Performing Arts",
-          "location": "PA1",
+          "subject": "Year 8 Music",
+          "location": "D2",
           "period": null
         },
         {
           "start": "10:00",
           "end": "11:00",
-          "subject": "Year 8 Discovery",
-          "location": "M8",
+          "subject": "Year 8 Inquiry",
+          "location": "R12",
           "period": null
         },
         {
           "start": "11:30",
           "end": "12:30",
-          "subject": "Year 8 Humanities",
-          "location": "M8",
+          "subject": "Year 8 History",
+          "location": "R12",
           "period": null
         },
         {
           "start": "12:35",
           "end": "13:35",
           "subject": "Year 8 Physical Education",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "14:15",
           "end": "15:15",
           "subject": "Year 8 Mathematics",
-          "location": "M8",
+          "location": "R12",
           "period": null
         }
       ]
@@ -258,43 +258,43 @@
         {
           "start": "08:40",
           "end": "08:50",
-          "subject": "Middle School Pastoral Program",
-          "location": "M8",
+          "subject": "Morning Mentoring",
+          "location": "R12",
           "period": null
         },
         {
           "start": "08:55",
           "end": "09:55",
           "subject": "Year 8 Science",
-          "location": "L04",
+          "location": "S2",
           "period": null
         },
         {
           "start": "10:00",
           "end": "11:00",
           "subject": "Year 8 Mathematics",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "11:30",
           "end": "12:30",
-          "subject": "Year 8 Humanities",
-          "location": "M8",
+          "subject": "Year 8 History",
+          "location": "R12",
           "period": null
         },
         {
           "start": "12:35",
           "end": "13:35",
-          "subject": "Year 8 Systems Engineering",
-          "location": "LS5",
+          "subject": "Year 8 Design Technology",
+          "location": "T3",
           "period": null
         },
         {
           "start": "14:15",
           "end": "15:15",
-          "subject": "Year 8 Systems Engineering",
-          "location": "LS5",
+          "subject": "Year 8 Design Technology",
+          "location": "T3",
           "period": null
         }
       ]
@@ -305,43 +305,43 @@
         {
           "start": "08:40",
           "end": "08:50",
-          "subject": "Middle School Pastoral Program",
-          "location": "M8",
+          "subject": "Morning Mentoring",
+          "location": "R12",
           "period": null
         },
         {
           "start": "08:55",
           "end": "09:55",
-          "subject": "Year 8 Literacy",
-          "location": "M8",
+          "subject": "Year 8 Reading",
+          "location": "R12",
           "period": null
         },
         {
           "start": "10:00",
           "end": "11:00",
           "subject": "Year 8 English",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "11:30",
           "end": "12:30",
-          "subject": "Year 8 Discovery",
-          "location": "M8",
+          "subject": "Year 8 Inquiry",
+          "location": "R12",
           "period": null
         },
         {
           "start": "12:35",
           "end": "13:35",
-          "subject": "Year 8 Systems Engineering",
-          "location": "LS5",
+          "subject": "Year 8 Design Technology",
+          "location": "T3",
           "period": null
         },
         {
           "start": "14:15",
           "end": "15:15",
           "subject": "Year 8 Science",
-          "location": "L03",
+          "location": "S1",
           "period": null
         }
       ]
@@ -352,43 +352,43 @@
         {
           "start": "08:40",
           "end": "08:50",
-          "subject": "Middle School Pastoral Program",
-          "location": "M8",
+          "subject": "Morning Mentoring",
+          "location": "R12",
           "period": null
         },
         {
           "start": "08:55",
           "end": "09:55",
           "subject": "Year 8 Mathematics",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "10:00",
           "end": "11:00",
-          "subject": "Year 8 German",
-          "location": "M7",
+          "subject": "Year 8 French",
+          "location": "R14",
           "period": null
         },
         {
           "start": "11:30",
           "end": "12:30",
           "subject": "Year 8 English",
-          "location": "M8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "12:35",
           "end": "13:35",
-          "subject": "Link Year 8",
-          "location": "M8",
+          "subject": "Connect Year 8",
+          "location": "R12",
           "period": null
         },
         {
           "start": "14:15",
           "end": "15:15",
-          "subject": "Year 8 Humanities",
-          "location": "M8",
+          "subject": "Year 8 History",
+          "location": "R12",
           "period": null
         }
       ]
@@ -399,15 +399,15 @@
         {
           "start": "08:40",
           "end": "08:50",
-          "subject": "Middle School Pastoral Program",
-          "location": "M8",
+          "subject": "Morning Mentoring",
+          "location": "R12",
           "period": null
         },
         {
           "start": "08:55",
           "end": "09:55",
-          "subject": "Year 8 German",
-          "location": "M7",
+          "subject": "Year 8 French",
+          "location": "R14",
           "period": null
         }
       ]
