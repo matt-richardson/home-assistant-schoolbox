@@ -2,10 +2,19 @@
 
 import json
 from datetime import date, datetime, timezone
+from types import MappingProxyType
 from unittest.mock import AsyncMock
 
 import pytest
-from conftest import TEST_TOKEN, make_data, make_jwt, make_lesson, make_student, make_task
+from conftest import (
+    TEST_TOKEN,
+    create_config_entry_with_version_compat,
+    make_data,
+    make_jwt,
+    make_lesson,
+    make_student,
+    make_task,
+)
 from homeassistant.core import HomeAssistant
 
 from custom_components.schoolbox.const import DOMAIN
@@ -26,7 +35,7 @@ def _coordinator(hass, token=TEST_TOKEN):
 
 @pytest.mark.asyncio
 async def test_diagnostics(hass: HomeAssistant, mock_config_entry):
-    """Diagnostics give the site, student IDs and counts, with the token and names redacted."""
+    """Diagnostics give counts, with anything identifying the students or their school redacted."""
     coordinator = _coordinator(hass, token=make_jwt({"exp": 1798761600}))
     coordinator.data = make_data(
         make_student(
@@ -43,12 +52,12 @@ async def test_diagnostics(hass: HomeAssistant, mock_config_entry):
 
     result = await async_get_config_entry_diagnostics(hass, mock_config_entry)
 
-    assert result["entry"]["title"] == "Test School"
+    assert result["entry"]["title"] == REDACTED
     assert result["entry"]["data"] == {
-        "url": "https://school.example.edu.au",
-        "school_name": "Test School",
+        "url": REDACTED,
+        "school_name": REDACTED,
         "token": REDACTED,
-        "student_ids": ["test-student-123", "test-student-456"],
+        "student_ids": REDACTED,
         "student_names": REDACTED,
     }
     assert result["entry"]["options"] == {}
@@ -59,12 +68,38 @@ async def test_diagnostics(hass: HomeAssistant, mock_config_entry):
         "students_count": 2,
         "last_updated": "2027-02-17T08:00:00+00:00",
         "students": {
-            "test-student-123": {"lessons": 1, "tasks": 2, "overdue": 1, "events": 0},
-            "test-student-456": {"lessons": 0, "tasks": 0, "overdue": 0, "events": 0},
+            "student_1": {"lessons": 1, "tasks": 2, "overdue": 1, "events": 0},
+            "student_2": {"lessons": 0, "tasks": 0, "overdue": 0, "events": 0},
         },
     }
     text = json.dumps(result)
-    for secret in (TEST_TOKEN, "Alex", "Sam"):
+    for secret in (TEST_TOKEN, "Alex", "Sam", "test-student-123", "test-student-456", "Test School", "school.example"):
+        assert secret not in text
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_title_with_students_names(hass: HomeAssistant, mock_config_entry):
+    """A sibling's entry has the students' names in its title, and that is redacted too."""
+    entry = create_config_entry_with_version_compat(
+        version=1,
+        minor_version=1,
+        domain=DOMAIN,
+        title="Test School (Alex, Sam)",
+        data=dict(mock_config_entry.data),
+        options={},
+        entry_id="sibling-entry-id",
+        unique_id="school.example.edu.au/test-student-789",
+        source="user",
+        discovery_keys=MappingProxyType({}),
+    )
+    coordinator = _coordinator(hass)
+    coordinator.data = None
+    hass.data[DOMAIN] = {entry.entry_id: coordinator}
+
+    result = await async_get_config_entry_diagnostics(hass, entry)
+
+    text = json.dumps(result)
+    for secret in ("Alex", "Sam", "Test School"):
         assert secret not in text
 
 
