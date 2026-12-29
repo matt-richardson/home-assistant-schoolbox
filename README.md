@@ -25,7 +25,7 @@ Requires **Home Assistant 2026.9 or newer**. Tested in CI on **Python 3.14 and 3
 
 ### Marketplace (recommended)
 
-[![Open your Home Assistant instance and open a repository inside the Home Assistant Community Store.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=matt-richardson&repository=home-assistant-schoolbox&category=integration)
+[![Open your Home Assistant instance and open this integration in the Marketplace.](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=matt-richardson&repository=home-assistant-schoolbox&category=integration)
 
 1. **Install**: search for "Schoolbox" in the Marketplace (Settings > Marketplace, previously HACS), or use the badge above, and download it
 2. **Restart** Home Assistant
