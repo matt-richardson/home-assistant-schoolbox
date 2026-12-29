@@ -7,22 +7,26 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 
-from .const import CONF_SCHOOL_NAME, CONF_URL, DOMAIN
+from .const import DOMAIN
 from .coordinator import SchoolboxUpdateCoordinator
-from .entry_config import student_ids
 
 REDACTED = "**REDACTED**"
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigEntry) -> dict[str, Any]:
-    """Return diagnostics for a config entry, without the token or students' names."""
+    """Return diagnostics for a config entry, with nothing that identifies the students or their school.
+
+    Diagnostics files get attached to public issues, so the title (which can hold the students' names), the site,
+    the school's name, the token and the students' IDs and names are all redacted, and the per-student summary is
+    keyed student_1, student_2 and so on rather than by Schoolbox user ID.
+    """
     coordinator: SchoolboxUpdateCoordinator = hass.data[DOMAIN][entry.entry_id]
     data = coordinator.data
 
     students_summary = {}
     if data is not None:
-        for student_id, student in data.students.items():
-            students_summary[student_id] = {
+        for number, student in enumerate(data.students.values(), start=1):
+            students_summary[f"student_{number}"] = {
                 "lessons": len(student.lessons),
                 "tasks": len(student.tasks),
                 "overdue": len(student.overdue),
@@ -31,12 +35,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ConfigE
 
     return {
         "entry": {
-            "title": entry.title,
+            "title": REDACTED,
             "data": {
-                CONF_URL: entry.data.get(CONF_URL),
-                CONF_SCHOOL_NAME: entry.data.get(CONF_SCHOOL_NAME),
+                "url": REDACTED,
+                "school_name": REDACTED,
                 "token": REDACTED,
-                "student_ids": student_ids(entry),
+                "student_ids": REDACTED,
                 "student_names": REDACTED,
             },
             "options": dict(entry.options),
