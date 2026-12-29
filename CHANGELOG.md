@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.3.0...v0.3.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* redact student IDs, entry title and school from diagnostics ([#11](https://github.com/matt-richardson/home-assistant-schoolbox/issues/11)) ([67fa8eb](https://github.com/matt-richardson/home-assistant-schoolbox/commit/67fa8eb1dd775d6a4df71b670a8c7955092949b1))
+
 ## [0.3.0](https://github.com/matt-richardson/home-assistant-schoolbox/compare/v0.2.2...v0.3.0) (2026-12-27)
 
 
